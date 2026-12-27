@@ -38,11 +38,7 @@ pub(crate) fn extract_xlsx(bytes: &[u8]) -> Result<RawExtractedDocument, Convers
 
             let mut rows: Vec<Vec<String>> = Vec::with_capacity(row_limit);
             for r in range.rows().take(row_limit) {
-                let row: Vec<String> = r
-                    .iter()
-                    .take(col_limit)
-                    .map(format_cell)
-                    .collect();
+                let row: Vec<String> = r.iter().take(col_limit).map(format_cell).collect();
                 if row.iter().any(|c| !c.is_empty()) {
                     rows.push(row);
                 }

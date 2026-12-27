@@ -108,7 +108,10 @@ pub enum ConversionError {
     #[error("Failed to read file: {0}")]
     Io(#[from] std::io::Error),
     #[error("Failed to parse {format}: {detail}")]
-    Parse { format: &'static str, detail: String },
+    Parse {
+        format: &'static str,
+        detail: String,
+    },
 }
 
 pub(crate) struct RawExtractedDocument {

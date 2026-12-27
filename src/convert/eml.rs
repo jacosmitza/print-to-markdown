@@ -100,7 +100,9 @@ fn strip_html_basic(html: &str) -> String {
                     skip_block = false;
                 } else if matches!(
                     tag.split_whitespace().next(),
-                    Some("br" | "br/" | "p" | "/p" | "/div" | "/tr" | "/li" | "/h1" | "/h2" | "/h3")
+                    Some(
+                        "br" | "br/" | "p" | "/p" | "/div" | "/tr" | "/li" | "/h1" | "/h2" | "/h3"
+                    )
                 ) {
                     out.push('\n');
                 }

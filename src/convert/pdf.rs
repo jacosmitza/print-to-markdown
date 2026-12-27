@@ -120,10 +120,11 @@ fn decrypt_pdf_in_memory(bytes: &[u8], password: &str) -> Result<Vec<u8>, Conver
     doc.trailer.remove(b"Encrypt");
 
     let mut out = Vec::new();
-    doc.save_to(&mut out).map_err(|err| ConversionError::Parse {
-        format: "PDF",
-        detail: format!("Failed to serialise decrypted PDF in memory: {err}"),
-    })?;
+    doc.save_to(&mut out)
+        .map_err(|err| ConversionError::Parse {
+            format: "PDF",
+            detail: format!("Failed to serialise decrypted PDF in memory: {err}"),
+        })?;
 
     Ok(out)
 }

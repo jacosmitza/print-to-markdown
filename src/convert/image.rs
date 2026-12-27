@@ -78,7 +78,10 @@ pub(crate) fn extract_image_ocr(path: &Path) -> Result<RawExtractedDocument, Con
 
     let scanned_pages = if lines.is_empty() { 1 } else { 0 };
     Ok(RawExtractedDocument {
-        title: path.file_stem().and_then(|s| s.to_str()).map(ToOwned::to_owned),
+        title: path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(ToOwned::to_owned),
         pages: vec![body],
         scanned_pages,
     })

@@ -8,7 +8,9 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 use zip::ZipArchive;
 
-use crate::convert::{read_zip_entry_bounded, render_gfm_table, ConversionError, RawExtractedDocument};
+use crate::convert::{
+    read_zip_entry_bounded, render_gfm_table, ConversionError, RawExtractedDocument,
+};
 
 pub(crate) fn extract_docx(bytes: &[u8]) -> Result<RawExtractedDocument, ConversionError> {
     let cursor = Cursor::new(bytes);

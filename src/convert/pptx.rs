@@ -9,7 +9,9 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 use zip::ZipArchive;
 
-use crate::convert::{read_zip_entry_bounded, render_gfm_table, ConversionError, RawExtractedDocument};
+use crate::convert::{
+    read_zip_entry_bounded, render_gfm_table, ConversionError, RawExtractedDocument,
+};
 use crate::security::{SecurityError, MAX_PAGES};
 
 pub(crate) fn extract_pptx(bytes: &[u8]) -> Result<RawExtractedDocument, ConversionError> {
