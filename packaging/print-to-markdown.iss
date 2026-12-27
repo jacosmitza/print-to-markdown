@@ -26,12 +26,13 @@ PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
-VersionInfoDescription=Local-first Print to Markdown converter and floating dock
+VersionInfoDescription=Print to Markdown
 
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\scripts\Install-PrintToMarkdown.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\scripts\Uninstall-PrintToMarkdown.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "..\assets\icon.svg"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
