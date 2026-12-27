@@ -8,10 +8,7 @@ fn main() {
         let mut res = winres::WindowsResource::new();
         res.set("CompanyName", "Jaco Smit")
             .set("ProductName", "Print to Markdown")
-            .set(
-                "FileDescription",
-                "Local-first Print to Markdown converter, spool watcher, and floating dock",
-            )
+            .set("FileDescription", "Print to Markdown")
             .set("LegalCopyright", "Copyright (c) 2026 Jaco Smit")
             .set("OriginalFilename", "print-to-markdown.exe")
             .set("InternalName", "print-to-markdown")

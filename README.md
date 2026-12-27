@@ -1,6 +1,6 @@
 # Print to Markdown
 
-Local-first Windows utility for converting **PDF, Word (`.docx`), Excel (`.xlsx`/`.xlsm`), PowerPoint (`.pptx`), and Email (`.eml`)** documents into clean GitHub-Flavoured Markdown (GFM).
+Local-first Windows utility for converting **PDF, Word (`.docx`), Excel (`.xlsx`/`.xlsm`), PowerPoint (`.pptx`), Email (`.eml`), and common image formats (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.tif`, `.tiff`, `.webp`, `.gif` via built-in Windows OCR)** into clean GitHub-Flavoured Markdown (GFM).
 
 ## Three Operating Levels
 
