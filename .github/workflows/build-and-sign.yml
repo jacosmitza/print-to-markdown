@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust stable toolchain (MSVC)
         uses: dtolnay/rust-toolchain@stable
@@ -66,7 +66,7 @@ jobs:
 
       - name: Upload unsigned executable artifact
         id: upload-unsigned-exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: print-to-markdown-unsigned-exe
           path: target/release/print-to-markdown.exe
@@ -74,7 +74,7 @@ jobs:
 
       - name: Upload unsigned installer artifact
         id: upload-unsigned-installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: print-to-markdown-unsigned-installer
           path: packaging/Output/PrintToMarkdown-Setup-*.exe
@@ -109,7 +109,7 @@ jobs:
           output-artifact-directory: signed-installer
 
       - name: Upload signed artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: print-to-markdown-signed
           path: |
