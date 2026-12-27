@@ -143,7 +143,11 @@ fn converts_valid_pdf_and_detects_empty_scanned_pdf() {
     let dir = temp_test_dir("pdf");
 
     let text_pdf = dir.join("hello.pdf");
-    fs::write(&text_pdf, build_minimal_pdf(Some("Hello Print to Markdown"))).expect("write pdf");
+    fs::write(
+        &text_pdf,
+        build_minimal_pdf(Some("Hello Print to Markdown")),
+    )
+    .expect("write pdf");
     let res = convert_file_to_markdown_with_options(&text_pdf, &ConversionOptions::default())
         .expect("convert ok");
     assert!(res.markdown.contains("title: \"hello\""));
@@ -154,7 +158,10 @@ fn converts_valid_pdf_and_detects_empty_scanned_pdf() {
     let scanned_res =
         convert_file_to_markdown_with_options(&empty_pdf, &ConversionOptions::default())
             .expect("empty pdf converts with note");
-    assert!(matches!(scanned_res.status, ConversionStatus::ScannedWarning(_)));
+    assert!(matches!(
+        scanned_res.status,
+        ConversionStatus::ScannedWarning(_)
+    ));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -190,9 +197,11 @@ fn remembers_custom_output_folder_preference() {
     fs::create_dir_all(&custom).expect("mkdir custom");
     fs::create_dir_all(&source).expect("mkdir source");
 
-    let mut cfg = AppConfig::default();
-    cfg.remembered_output_dir = Some(custom.clone());
-    cfg.prefer_remembered_folder = false;
+    let mut cfg = AppConfig {
+        remembered_output_dir: Some(custom.clone()),
+        prefer_remembered_folder: false,
+        ..Default::default()
+    };
     assert_eq!(cfg.resolve_output_dir(Some(&source)).suggested_dir, source);
 
     cfg.prefer_remembered_folder = true;
@@ -214,7 +223,9 @@ fn rejects_unsupported_extension() {
 #[test]
 fn recognises_common_image_extensions_for_ocr() {
     use print_to_markdown::SupportedFormat;
-    for ext in ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "gif", "PNG", "JPG"] {
+    for ext in [
+        "png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "gif", "PNG", "JPG",
+    ] {
         let p = PathBuf::from(format!("sample.{ext}"));
         assert_eq!(SupportedFormat::from_path(&p), Some(SupportedFormat::Image));
     }
