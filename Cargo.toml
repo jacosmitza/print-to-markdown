@@ -1,6 +1,6 @@
 [package]
 name = "print-to-markdown"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["Jaco Smit"]
 description = "Local-first Windows Print to Markdown utility supporting PDF, DOCX, XLSX, PPTX, and EML with a virtual printer spool watcher and floating drag-and-drop dock."

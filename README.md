@@ -106,8 +106,8 @@ signtool.exe verify /pa /v "target\release\print-to-markdown.exe"
 Set-AuthenticodeSignature -FilePath "scripts\Install-PrintToMarkdown.ps1" -HashAlgorithm SHA256 -TimestampServer http://timestamp.digicert.com
 Set-AuthenticodeSignature -FilePath "scripts\Uninstall-PrintToMarkdown.ps1" -HashAlgorithm SHA256 -TimestampServer http://timestamp.digicert.com
 
-signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "packaging\Output\PrintToMarkdown-Setup-0.1.0.exe"
-signtool.exe verify /pa /v "packaging\Output\PrintToMarkdown-Setup-0.1.0.exe"
+signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "packaging\Output\PrintToMarkdown-Setup-0.2.0.exe"
+signtool.exe verify /pa /v "packaging\Output\PrintToMarkdown-Setup-0.2.0.exe"
 ```
 
 - In managed corporate environments, whitelist by **code-signing certificate thumbprint/subject**, not file hash.
