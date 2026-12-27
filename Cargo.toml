@@ -1,0 +1,60 @@
+[package]
+name = "print-to-markdown"
+version = "0.1.0"
+edition = "2021"
+authors = ["Jaco Smit"]
+description = "Local-first Windows Print to Markdown utility supporting PDF, DOCX, XLSX, PPTX, and EML with a virtual printer spool watcher and floating drag-and-drop dock."
+license = "MIT"
+readme = "README.md"
+
+[lib]
+name = "print_to_markdown"
+path = "src/lib.rs"
+
+[[bin]]
+name = "print-to-markdown"
+path = "src/main.rs"
+
+[dependencies]
+# Core PDF extraction (MIT, pure Rust, bounded limits, scanned-page detection)
+yolowpdf = "0.1"
+# In-memory decryption for password-protected PDFs before passing to yolowpdf
+lopdf = "0.35"
+# Office OpenXML & Email pure-Rust parsers
+zip = { version = ">=2.0, <2.3", default-features = false, features = ["deflate"] }
+quick-xml = "0.37"
+calamine = "0.26"
+mail-parser = "0.9"
+# Serialisation & timestamps
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["clock"] }
+# Filesystem watcher for Level 1 spool queue
+notify = "7"
+# Desktop Level 3 tray icon + floating frameless drag-and-drop dock + native dialogs
+eframe = "0.31"
+tray-icon = "0.19"
+rfd = "0.15"
+# Minimal error handling & Unicode filename safety
+thiserror = "2"
+# Zeroising sensitive PDF password buffers in memory
+zeroize = "1"
+
+[build-dependencies]
+# Populates Windows PE version metadata (CompanyName, ProductName, FileDescription, FileVersion)
+winres = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Threading",
+] }
+
+[profile.release]
+panic = "abort"
+overflow-checks = true
+lto = "thin"
+codegen-units = 1
+strip = false
+opt-level = "s"

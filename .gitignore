@@ -1,0 +1,10 @@
+/target/
+*.pdb
+*.log
+*.bak
+*.tmp
+dist/
+spool/
+packaging/Output/
+.vscode/
+.idea/
