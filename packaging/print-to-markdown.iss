@@ -5,7 +5,7 @@
 ;          with SHA-256 Authenticode via signtool.exe before distribution.
 
 #define MyAppName "Print to Markdown"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "Jaco Smit"
 #define MyAppExeName "print-to-markdown.exe"
 
