@@ -5,6 +5,7 @@
 
 pub mod docx;
 pub mod eml;
+pub mod image;
 pub mod pdf;
 pub mod pptx;
 pub mod xlsx;
@@ -31,6 +32,7 @@ pub enum SupportedFormat {
     Xlsx,
     Pptx,
     Eml,
+    Image,
 }
 
 impl SupportedFormat {
@@ -42,6 +44,7 @@ impl SupportedFormat {
             "xlsx" | "xlsm" => Some(Self::Xlsx),
             "pptx" => Some(Self::Pptx),
             "eml" => Some(Self::Eml),
+            "png" | "jpg" | "jpeg" | "bmp" | "tif" | "tiff" | "webp" | "gif" => Some(Self::Image),
             _ => None,
         }
     }
@@ -53,6 +56,7 @@ impl SupportedFormat {
             Self::Xlsx => "Excel (.xlsx)",
             Self::Pptx => "PowerPoint (.pptx)",
             Self::Eml => "Email (.eml)",
+            Self::Image => "Image (OCR)",
         }
     }
 }
@@ -93,7 +97,7 @@ pub struct ConversionOutput {
 
 #[derive(Debug, Error)]
 pub enum ConversionError {
-    #[error("Unsupported file format (supported: .pdf, .docx, .xlsx, .pptx, .eml): {0}")]
+    #[error("Unsupported file format (supported: .pdf, .docx, .xlsx, .pptx, .eml, .png, .jpg, .jpeg, .bmp, .tif, .tiff, .webp, .gif): {0}")]
     UnsupportedFormat(String),
     #[error("This PDF is password-protected. Please enter the password to continue.")]
     PasswordRequired,
@@ -142,6 +146,7 @@ pub fn convert_file_to_markdown_with_options(
         SupportedFormat::Xlsx => xlsx::extract_xlsx(&bytes)?,
         SupportedFormat::Pptx => pptx::extract_pptx(&bytes)?,
         SupportedFormat::Eml => eml::extract_eml(&bytes)?,
+        SupportedFormat::Image => image::extract_image_ocr(path)?,
     };
 
     let page_count = extracted.pages.len().max(1);
