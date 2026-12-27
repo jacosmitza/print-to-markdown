@@ -1,0 +1,843 @@
+// Author: Jaco Smit & Google Gemini
+// Date: 2026-12-25
+// Purpose: Level 3 desktop tray application and frameless, always-on-top, movable floating
+//          drag-and-drop dock with status messages, PDF password modal, and output folder prompt.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::time::Duration;
+
+use eframe::egui::{self, Color32, RichText, ViewportCommand};
+use notify::{EventKind, RecursiveMode, Watcher};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use zeroize::Zeroizing;
+
+use print_to_markdown::config::{default_logs_dir, default_spool_dir, AppConfig};
+use print_to_markdown::convert::{
+    convert_file_to_markdown_with_options, ConversionError, ConversionOptions, ConversionStatus,
+    SupportedFormat,
+};
+use print_to_markdown::logger::{log_event, LogLevel};
+use print_to_markdown::security::{sanitise_filename, write_atomic};
+use print_to_markdown::watcher::{ensure_spool_layout, quarantine_failed};
+
+use crate::office_detect::detect_source_folder;
+
+const MAX_LOG_ITEMS: usize = 30;
+
+enum UiMessage {
+    ShowDock,
+    ToggleDock,
+    OpenOutputFolder,
+    OpenLogsFolder,
+    ChooseRememberedFolder,
+    ToggleWatcher,
+    OpenExtensionClipper,
+    OpenExtensionPrinter,
+    QuitApp,
+    SpoolFileArrived(PathBuf),
+    JobFinished(JobResult),
+}
+
+struct JobResult {
+    file_name: String,
+    source_path: PathBuf,
+    output_path: Option<PathBuf>,
+    is_spool: bool,
+    outcome: JobOutcome,
+}
+
+enum JobOutcome {
+    Success {
+        pages: usize,
+        elapsed_ms: u128,
+        scanned_warning: usize,
+    },
+    PasswordRequired,
+    InvalidPassword,
+    Error(String),
+}
+
+struct PendingPassword {
+    source_path: PathBuf,
+    output_dir: PathBuf,
+    is_spool: bool,
+    error_message: Option<String>,
+    password_input: Zeroizing<String>,
+}
+
+struct PendingSavePrompt {
+    source_path: PathBuf,
+    is_spool: bool,
+    suggested_dir: PathBuf,
+    reason: String,
+    remember_folder: bool,
+}
+
+struct StatusEntry {
+    is_error: bool,
+    text: String,
+}
+
+pub fn run_tray_dock() -> Result<(), eframe::Error> {
+    let config = AppConfig::load().unwrap_or_default();
+    let spool_dir = config
+        .spool_dir
+        .clone()
+        .or_else(|| default_spool_dir().ok())
+        .unwrap_or_else(|| PathBuf::from("spool"));
+    let fallback_out = config.resolve_output_dir(None).suggested_dir;
+    let _ = ensure_spool_layout(&spool_dir, &fallback_out);
+
+    let (tx, rx) = mpsc::channel::<UiMessage>();
+    let watcher_active = Arc::new(AtomicBool::new(config.watcher_enabled));
+
+    let tray_state = build_system_tray(tx.clone());
+    start_spool_watcher_thread(spool_dir.clone(), tx.clone(), Arc::clone(&watcher_active));
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Print to Markdown")
+        .with_decorations(false)
+        .with_always_on_top()
+        .with_transparent(false)
+        .with_resizable(false)
+        .with_visible(false) // Starts sleeping quietly in the notification tray until clicked.
+        .with_inner_size([360.0, 290.0]);
+
+    if let Some([x, y]) = config.dock_position {
+        viewport = viewport.with_position([x, y]);
+    }
+
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+
+    log_event(LogLevel::Info, "tray", "Started tray dock (sleeping until clicked)");
+
+    eframe::run_native(
+        "Print to Markdown",
+        options,
+        Box::new(move |_cc| {
+            Ok(Box::new(PrintToMdApp {
+                config,
+                spool_dir,
+                tx,
+                rx,
+                _tray: tray_state,
+                watcher_active,
+                dock_visible: false,
+                busy_count: 0,
+                statuses: VecDeque::from([StatusEntry {
+                    is_error: false,
+                    text: "Ready — drop PDF, Word, Excel, PowerPoint, or EML files here."
+                        .to_string(),
+                }]),
+                pending_password: None,
+                pending_save: None,
+            }))
+        }),
+    )
+}
+
+struct TrayHolder {
+    _icon: Option<TrayIcon>,
+}
+
+fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
+    let menu = Menu::new();
+    let item_open = MenuItem::new("Open Floating Dock", true, None);
+    let item_out = MenuItem::new("Open Output Folder", true, None);
+    let item_remember = MenuItem::new("Remembered Folder Settings...", true, None);
+    let item_watcher = MenuItem::new("Pause / Resume Watcher", true, None);
+    let item_logs = MenuItem::new("Open Logs Folder", true, None);
+    let item_ext_clipper = MenuItem::new("Level 2: Get Obsidian Clipper (Browser)", true, None);
+    let item_ext_printer = MenuItem::new("Level 2: Get Markdown Printer (Browser)", true, None);
+    let item_quit = MenuItem::new("Exit", true, None);
+
+    let _ = menu.append(&item_open);
+    let _ = menu.append(&item_out);
+    let _ = menu.append(&item_remember);
+    let _ = menu.append(&item_watcher);
+    let _ = menu.append(&item_logs);
+    let _ = menu.append(&PredefinedMenuItem::separator());
+    let _ = menu.append(&item_ext_clipper);
+    let _ = menu.append(&item_ext_printer);
+    let _ = menu.append(&PredefinedMenuItem::separator());
+    let _ = menu.append(&item_quit);
+
+    let icon = make_tray_icon();
+    let tray_icon = icon.and_then(|ic| {
+        TrayIconBuilder::new()
+            .with_menu(Box::new(menu))
+            .with_tooltip("Print to Markdown — click to open dock")
+            .with_icon(ic)
+            .build()
+            .ok()
+    });
+
+    let open_id = item_open.id().clone();
+    let out_id = item_out.id().clone();
+    let remember_id = item_remember.id().clone();
+    let watcher_id = item_watcher.id().clone();
+    let logs_id = item_logs.id().clone();
+    let ext_clipper_id = item_ext_clipper.id().clone();
+    let ext_printer_id = item_ext_printer.id().clone();
+    let quit_id = item_quit.id().clone();
+
+    std::thread::spawn(move || {
+        let menu_rx = MenuEvent::receiver();
+        let tray_rx = TrayIconEvent::receiver();
+        loop {
+            if let Ok(event) = menu_rx.try_recv() {
+                if event.id == open_id {
+                    let _ = tx.send(UiMessage::ShowDock);
+                } else if event.id == out_id {
+                    let _ = tx.send(UiMessage::OpenOutputFolder);
+                } else if event.id == remember_id {
+                    let _ = tx.send(UiMessage::ChooseRememberedFolder);
+                } else if event.id == watcher_id {
+                    let _ = tx.send(UiMessage::ToggleWatcher);
+                } else if event.id == logs_id {
+                    let _ = tx.send(UiMessage::OpenLogsFolder);
+                } else if event.id == ext_clipper_id {
+                    let _ = tx.send(UiMessage::OpenExtensionClipper);
+                } else if event.id == ext_printer_id {
+                    let _ = tx.send(UiMessage::OpenExtensionPrinter);
+                } else if event.id == quit_id {
+                    let _ = tx.send(UiMessage::QuitApp);
+                    break;
+                }
+            }
+            if let Ok(TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }) = tray_rx.try_recv()
+            {
+                let _ = tx.send(UiMessage::ToggleDock);
+            }
+            std::thread::sleep(Duration::from_millis(60));
+        }
+    });
+
+    TrayHolder { _icon: tray_icon }
+}
+
+fn make_tray_icon() -> Option<Icon> {
+    // 16x16 minimal high-contrast slate/teal icon drawn procedurally (no external file dependency).
+    const SIZE: usize = 16;
+    let mut rgba = vec![0u8; SIZE * SIZE * 4];
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let idx = (y * SIZE + x) * 4;
+            let border = x == 0 || y == 0 || x == SIZE - 1 || y == SIZE - 1;
+            let glyph = (y >= 4 && y <= 11) && (x == 3 || x == 7 || x == 12 || (y == 4 && x >= 3 && x <= 12));
+            let (r, g, b, a) = if border {
+                (30, 41, 59, 255)
+            } else if glyph {
+                (248, 250, 252, 255)
+            } else {
+                (14, 116, 144, 255)
+            };
+            rgba[idx] = r;
+            rgba[idx + 1] = g;
+            rgba[idx + 2] = b;
+            rgba[idx + 3] = a;
+        }
+    }
+    Icon::from_rgba(rgba, SIZE as u32, SIZE as u32).ok()
+}
+
+fn start_spool_watcher_thread(
+    spool_dir: PathBuf,
+    tx: Sender<UiMessage>,
+    active: Arc<AtomicBool>,
+) {
+    std::thread::spawn(move || {
+        let failed_dir = spool_dir.join("failed");
+        let (fs_tx, fs_rx) = mpsc::channel();
+        let Ok(mut watcher) = notify::recommended_watcher(move |res| {
+            let _ = fs_tx.send(res);
+        }) else {
+            log_event(LogLevel::Error, "tray-watcher", "Could not start filesystem watcher");
+            return;
+        };
+
+        if watcher.watch(&spool_dir, RecursiveMode::NonRecursive).is_err() {
+            log_event(
+                LogLevel::Error,
+                "tray-watcher",
+                "Could not subscribe to spool directory",
+            );
+            return;
+        }
+
+        while let Ok(Ok(event)) = fs_rx.recv() {
+            if !active.load(Ordering::Relaxed) {
+                continue;
+            }
+            if !matches!(event.kind, EventKind::Create(_)) {
+                continue;
+            }
+            for path in event.paths {
+                if !path.is_file() || path.starts_with(&failed_dir) {
+                    continue;
+                }
+                if SupportedFormat::from_path(&path).is_some() {
+                    let _ = tx.send(UiMessage::SpoolFileArrived(path));
+                }
+            }
+        }
+    });
+}
+
+struct PrintToMdApp {
+    config: AppConfig,
+    spool_dir: PathBuf,
+    tx: Sender<UiMessage>,
+    rx: Receiver<UiMessage>,
+    _tray: TrayHolder,
+    watcher_active: Arc<AtomicBool>,
+    dock_visible: bool,
+    busy_count: usize,
+    statuses: VecDeque<StatusEntry>,
+    pending_password: Option<PendingPassword>,
+    pending_save: Option<PendingSavePrompt>,
+}
+
+impl PrintToMdApp {
+    fn push_status(&mut self, is_error: bool, text: String) {
+        self.statuses.push_front(StatusEntry { is_error, text });
+        while self.statuses.len() > MAX_LOG_ITEMS {
+            self.statuses.pop_back();
+        }
+    }
+
+    fn set_dock_visible(&mut self, ctx: &egui::Context, visible: bool) {
+        self.dock_visible = visible;
+        ctx.send_viewport_cmd(ViewportCommand::Visible(visible));
+        if visible {
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
+    }
+
+    fn queue_save_prompt(&mut self, ctx: &egui::Context, source_path: PathBuf, is_spool: bool) {
+        let detected = detect_source_folder(Some(&source_path), Some(&self.spool_dir));
+        let resolution = self.config.resolve_output_dir(detected.as_deref());
+        self.pending_save = Some(PendingSavePrompt {
+            source_path,
+            is_spool,
+            suggested_dir: resolution.suggested_dir,
+            reason: resolution.reason,
+            remember_folder: self.config.prefer_remembered_folder,
+        });
+        self.set_dock_visible(ctx, true);
+    }
+
+    fn spawn_conversion(
+        &mut self,
+        source_path: PathBuf,
+        output_dir: PathBuf,
+        is_spool: bool,
+        pdf_password: Option<Zeroizing<String>>,
+    ) {
+        self.busy_count += 1;
+        let file_name = source_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("document")
+            .to_string();
+        self.push_status(false, format!("Converting {file_name}..."));
+
+        let include_front_matter = self.config.include_front_matter;
+        let spool_dir = self.spool_dir.clone();
+        let tx = self.tx.clone();
+
+        std::thread::spawn(move || {
+            let options = ConversionOptions {
+                include_front_matter,
+                strip_headers_footers: true,
+                pdf_password,
+            };
+
+            let result = match convert_file_to_markdown_with_options(&source_path, &options) {
+                Ok(converted) => {
+                    let stem = source_path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("document");
+                    let out_path = output_dir.join(format!("{}.md", sanitise_filename(stem)));
+                    match write_atomic(&out_path, converted.markdown.as_bytes()) {
+                        Ok(()) => {
+                            if is_spool {
+                                let _ = std::fs::remove_file(&source_path);
+                            }
+                            let scanned_warning = match converted.status {
+                                ConversionStatus::ScannedWarning(n) => n,
+                                ConversionStatus::Ok => 0,
+                            };
+                            log_event(
+                                LogLevel::Info,
+                                "convert",
+                                &format!(
+                                    "Converted {} -> {} (pages={}, elapsed={}ms)",
+                                    file_name,
+                                    out_path.display(),
+                                    converted.pages,
+                                    converted.elapsed_ms
+                                ),
+                            );
+                            JobResult {
+                                file_name,
+                                source_path,
+                                output_path: Some(out_path),
+                                is_spool,
+                                outcome: JobOutcome::Success {
+                                    pages: converted.pages,
+                                    elapsed_ms: converted.elapsed_ms,
+                                    scanned_warning,
+                                },
+                            }
+                        }
+                        Err(err) => {
+                            log_event(
+                                LogLevel::Error,
+                                "convert",
+                                &format!("Write failed for {file_name}: {err}"),
+                            );
+                            JobResult {
+                                file_name,
+                                source_path,
+                                output_path: None,
+                                is_spool,
+                                outcome: JobOutcome::Error(err.to_string()),
+                            }
+                        }
+                    }
+                }
+                Err(ConversionError::PasswordRequired) => JobResult {
+                    file_name,
+                    source_path,
+                    output_path: Some(output_dir),
+                    is_spool,
+                    outcome: JobOutcome::PasswordRequired,
+                },
+                Err(ConversionError::InvalidPassword) => JobResult {
+                    file_name,
+                    source_path,
+                    output_path: Some(output_dir),
+                    is_spool,
+                    outcome: JobOutcome::InvalidPassword,
+                },
+                Err(err) => {
+                    let msg = err.to_string();
+                    if is_spool {
+                        let _ = quarantine_failed(&source_path, &spool_dir.join("failed"));
+                    }
+                    log_event(
+                        LogLevel::Error,
+                        "convert",
+                        &format!("Conversion failed for {file_name}: {msg}"),
+                    );
+                    JobResult {
+                        file_name,
+                        source_path,
+                        output_path: None,
+                        is_spool,
+                        outcome: JobOutcome::Error(msg),
+                    }
+                }
+            };
+
+            let _ = tx.send(UiMessage::JobFinished(result));
+        });
+    }
+
+    fn process_messages(&mut self, ctx: &egui::Context) {
+        while let Ok(msg) = self.rx.try_recv() {
+            match msg {
+                UiMessage::ShowDock => self.set_dock_visible(ctx, true),
+                UiMessage::ToggleDock => self.set_dock_visible(ctx, !self.dock_visible),
+                UiMessage::OpenOutputFolder => {
+                    let dir = self.config.resolve_output_dir(None).suggested_dir;
+                    open_folder_in_explorer(&dir);
+                }
+                UiMessage::OpenLogsFolder => {
+                    if let Ok(dir) = default_logs_dir() {
+                        open_folder_in_explorer(&dir);
+                    }
+                }
+                UiMessage::ChooseRememberedFolder => {
+                    if let Some(folder) = rfd::FileDialog::new()
+                        .set_title("Choose default remembered output folder")
+                        .pick_folder()
+                    {
+                        self.config.remembered_output_dir = Some(folder.clone());
+                        self.config.prefer_remembered_folder = true;
+                        let _ = self.config.save();
+                        self.push_status(
+                            false,
+                            format!("Remembered output folder: {}", folder.display()),
+                        );
+                    }
+                }
+                UiMessage::ToggleWatcher => {
+                    let next = !self.watcher_active.load(Ordering::Relaxed);
+                    self.watcher_active.store(next, Ordering::Relaxed);
+                    self.config.watcher_enabled = next;
+                    let _ = self.config.save();
+                    let state = if next { "active" } else { "paused" };
+                    self.push_status(false, format!("Spool watcher is now {state}."));
+                }
+                UiMessage::OpenExtensionClipper => {
+                    open_url_in_browser("https://github.com/obsidianmd/obsidian-clipper");
+                    self.push_status(
+                        false,
+                        "Opened obsidian-clipper page in default browser.".to_string(),
+                    );
+                }
+                UiMessage::OpenExtensionPrinter => {
+                    open_url_in_browser("https://github.com/levz0r/markdown-printer");
+                    self.push_status(
+                        false,
+                        "Opened markdown-printer page in default browser.".to_string(),
+                    );
+                }
+                UiMessage::QuitApp => {
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                UiMessage::SpoolFileArrived(path) => {
+                    self.push_status(
+                        false,
+                        format!(
+                            "Print job arrived: {}",
+                            path.file_name().and_then(|n| n.to_str()).unwrap_or("job")
+                        ),
+                    );
+                    self.queue_save_prompt(ctx, path, true);
+                }
+                UiMessage::JobFinished(res) => {
+                    self.busy_count = self.busy_count.saturating_sub(1);
+                    match res.outcome {
+                        JobOutcome::Success {
+                            pages,
+                            elapsed_ms,
+                            scanned_warning,
+                        } => {
+                            let dest = res
+                                .output_path
+                                .as_ref()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_default();
+                            let warn = if scanned_warning > 0 {
+                                format!(" ({scanned_warning} scanned/image-only page(s))")
+                            } else {
+                                String::new()
+                            };
+                            self.push_status(
+                                false,
+                                format!(
+                                    "Saved {} ({pages} page(s), {elapsed_ms} ms){warn} -> {dest}",
+                                    res.file_name
+                                ),
+                            );
+                        }
+                        JobOutcome::PasswordRequired => {
+                            let out_dir = res
+                                .output_path
+                                .unwrap_or_else(|| self.config.resolve_output_dir(None).suggested_dir);
+                            self.pending_password = Some(PendingPassword {
+                                source_path: res.source_path,
+                                output_dir: out_dir,
+                                is_spool: res.is_spool,
+                                error_message: None,
+                                password_input: Zeroizing::new(String::new()),
+                            });
+                            self.set_dock_visible(ctx, true);
+                        }
+                        JobOutcome::InvalidPassword => {
+                            let out_dir = res
+                                .output_path
+                                .unwrap_or_else(|| self.config.resolve_output_dir(None).suggested_dir);
+                            self.pending_password = Some(PendingPassword {
+                                source_path: res.source_path,
+                                output_dir: out_dir,
+                                is_spool: res.is_spool,
+                                error_message: Some(
+                                    "Incorrect password. Please try again.".to_string(),
+                                ),
+                                password_input: Zeroizing::new(String::new()),
+                            });
+                            self.set_dock_visible(ctx, true);
+                        }
+                        JobOutcome::Error(err) => {
+                            self.push_status(true, format!("Error ({}): {err}", res.file_name));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl eframe::App for PrintToMdApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.process_messages(ctx);
+
+        // Keep background tray/watcher events responsive without burning CPU.
+        ctx.request_repaint_after(Duration::from_millis(120));
+
+        // Capture dropped files anywhere over the floating dock.
+        let dropped_paths: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .filter_map(|f| f.path.clone())
+                .collect()
+        });
+        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+
+        for path in dropped_paths {
+            if SupportedFormat::from_path(&path).is_none() {
+                self.push_status(
+                    true,
+                    format!(
+                        "Unsupported file: {} (use .pdf, .docx, .xlsx, .pptx, .eml)",
+                        path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
+                    ),
+                );
+                continue;
+            }
+            self.queue_save_prompt(ctx, path, false);
+        }
+
+        // Save Folder Prompt modal (Level 1 + Level 3 with "Remember custom folder").
+        let mut save_action: Option<(PathBuf, PathBuf, bool, bool)> = None;
+        let mut cancel_save = false;
+        if let Some(ref mut prompt) = self.pending_save {
+            egui::Window::new("Choose Output Folder")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    let fname = prompt
+                        .source_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("document");
+                    ui.label(RichText::new(fname).strong());
+                    ui.label(format!("Suggested ({})", prompt.reason));
+                    ui.horizontal(|ui| {
+                        ui.monospace(prompt.suggested_dir.display().to_string());
+                        if ui.button("Browse...").clicked() {
+                            if let Some(chosen) = rfd::FileDialog::new()
+                                .set_directory(&prompt.suggested_dir)
+                                .pick_folder()
+                            {
+                                prompt.suggested_dir = chosen;
+                                prompt.reason = "Custom folder".to_string();
+                            }
+                        }
+                    });
+                    ui.checkbox(&mut prompt.remember_folder, "Remember this custom folder");
+                    ui.horizontal(|ui| {
+                        if ui.button("Convert & Save").clicked() {
+                            save_action = Some((
+                                prompt.source_path.clone(),
+                                prompt.suggested_dir.clone(),
+                                prompt.is_spool,
+                                prompt.remember_folder,
+                            ));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            cancel_save = true;
+                        }
+                    });
+                });
+        }
+
+        if let Some((src, out_dir, is_spool, remember)) = save_action {
+            self.pending_save = None;
+            if remember {
+                self.config.remembered_output_dir = Some(out_dir.clone());
+                self.config.prefer_remembered_folder = true;
+                let _ = self.config.save();
+            }
+            self.spawn_conversion(src, out_dir, is_spool, None);
+        } else if cancel_save {
+            if let Some(cancelled) = self.pending_save.take() {
+                if cancelled.is_spool {
+                    let _ = quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
+                }
+                self.push_status(false, "Conversion cancelled by user.".to_string());
+            }
+        }
+
+        // Encrypted PDF Password Prompt modal.
+        let mut pw_submit: Option<(PathBuf, PathBuf, bool, Zeroizing<String>)> = None;
+        let mut pw_cancel = false;
+        if let Some(ref mut pw) = self.pending_password {
+            egui::Window::new("Password-Protected PDF")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    let fname = pw
+                        .source_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("document.pdf");
+                    ui.label(format!("Enter password for '{fname}':"));
+                    if let Some(ref err) = pw.error_message {
+                        ui.colored_label(Color32::from_rgb(220, 68, 55), err);
+                    }
+                    let resp = ui.add(
+                        egui::TextEdit::singleline(&mut *pw.password_input).password(true),
+                    );
+                    let enter =
+                        resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    ui.horizontal(|ui| {
+                        if ui.button("Unlock & Convert").clicked() || enter {
+                            pw_submit = Some((
+                                pw.source_path.clone(),
+                                pw.output_dir.clone(),
+                                pw.is_spool,
+                                Zeroizing::new(pw.password_input.as_str().to_string()),
+                            ));
+                        }
+                        if ui.button("Cancel").clicked() {
+                            pw_cancel = true;
+                        }
+                    });
+                });
+        }
+
+        if let Some((src, out_dir, is_spool, password)) = pw_submit {
+            self.pending_password = None;
+            self.spawn_conversion(src, out_dir, is_spool, Some(password));
+        } else if pw_cancel {
+            if let Some(cancelled) = self.pending_password.take() {
+                if cancelled.is_spool {
+                    let _ = quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
+                }
+                self.push_status(false, "Password prompt cancelled.".to_string());
+            }
+        }
+
+        // Main frameless floating dock UI.
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let drag_rect = ui.allocate_space(egui::vec2(ui.available_width(), 28.0)).1;
+            let drag_resp = ui.interact(drag_rect, ui.id().with("dock_drag"), egui::Sense::drag());
+            if drag_resp.dragged() {
+                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+            }
+
+            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(drag_rect), |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Print to Markdown").strong());
+                    let watcher_badge = if self.watcher_active.load(Ordering::Relaxed) {
+                        "● Watcher"
+                    } else {
+                        "○ Paused"
+                    };
+                    ui.label(RichText::new(watcher_badge).small());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Hide").clicked() {
+                            self.set_dock_visible(ctx, false);
+                        }
+                    });
+                });
+            });
+
+            ui.separator();
+
+            // Drag-and-drop target zone.
+            let drop_color = if hovering {
+                Color32::from_rgb(14, 116, 144)
+            } else {
+                Color32::from_rgb(51, 65, 85)
+            };
+            let drop_frame = egui::Frame::default()
+                .stroke(egui::Stroke::new(1.5_f32, drop_color))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::same(14));
+            drop_frame.show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.vertical_centered(|ui| {
+                    let headline = if self.busy_count > 0 {
+                        format!("Processing {} file(s)...", self.busy_count)
+                    } else if hovering {
+                        "Release to convert to Markdown".to_string()
+                    } else {
+                        "Drop Word, Excel, PowerPoint, EML, or PDF".to_string()
+                    };
+                    ui.label(RichText::new(headline).strong());
+                    if ui.button("Browse files...").clicked() {
+                        if let Some(files) = rfd::FileDialog::new()
+                            .add_filter("Supported Documents", &["pdf", "docx", "xlsx", "xlsm", "pptx", "eml"])
+                            .pick_files()
+                        {
+                            for f in files {
+                                self.queue_save_prompt(ctx, f, false);
+                            }
+                        }
+                    }
+                });
+            });
+
+            ui.add_space(6.0);
+            ui.label(RichText::new("Status & Errors").small().strong());
+            egui::ScrollArea::vertical().max_height(105.0).show(ui, |ui| {
+                for entry in &self.statuses {
+                    let color = if entry.is_error {
+                        Color32::from_rgb(220, 68, 55)
+                    } else {
+                        Color32::from_rgb(148, 163, 184)
+                    };
+                    ui.colored_label(color, &entry.text);
+                }
+            });
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Local-only processing · No telemetry · Assisted with Google Gemini")
+                        .size(10.0),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.hyperlink_to(
+                        RichText::new("Ko-fi").size(10.0),
+                        "https://ko-fi.com/mrdiealotza",
+                    );
+                });
+            });
+        });
+    }
+}
+
+fn open_folder_in_explorer(dir: &Path) {
+    let _ = std::fs::create_dir_all(dir);
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = dir;
+    }
+}
+
+fn open_url_in_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer.exe").arg(url).spawn();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = url;
+    }
+}
