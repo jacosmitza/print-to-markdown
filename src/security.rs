@@ -27,9 +27,13 @@ pub enum SecurityError {
     InputTooLarge { actual: u64, limit: u64 },
     #[error("Converted Markdown exceeds output limit ({actual} bytes; maximum allowed is {limit} bytes)")]
     OutputTooLarge { actual: usize, limit: usize },
-    #[error("Document exceeds maximum page/slide/sheet limit ({actual}; maximum allowed is {limit})")]
+    #[error(
+        "Document exceeds maximum page/slide/sheet limit ({actual}; maximum allowed is {limit})"
+    )]
     TooManyPages { actual: usize, limit: usize },
-    #[error("ZIP archive entry exceeds safe decompression limit ({actual} bytes; max {limit} bytes)")]
+    #[error(
+        "ZIP archive entry exceeds safe decompression limit ({actual} bytes; max {limit} bytes)"
+    )]
     ZipBombDetected { actual: u64, limit: u64 },
     #[error("I/O error during security validation: {0}")]
     Io(#[from] std::io::Error),
@@ -53,7 +57,10 @@ pub fn reject_symlink_or_reparse(path: &Path) -> Result<(), SecurityError> {
 }
 
 /// Ensures `candidate` resolves canonically inside `allowed_root`.
-pub fn ensure_contained_path(allowed_root: &Path, candidate: &Path) -> Result<PathBuf, SecurityError> {
+pub fn ensure_contained_path(
+    allowed_root: &Path,
+    candidate: &Path,
+) -> Result<PathBuf, SecurityError> {
     reject_symlink_or_reparse(allowed_root)?;
     let root_canon = fs::canonicalize(allowed_root)?;
     let target_canon = if candidate.exists() {
@@ -108,9 +115,7 @@ pub fn sanitise_filename(raw: &str) -> String {
     let mut cleaned: String = raw
         .chars()
         .map(|c| {
-            if c.is_control()
-                || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-            {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
                 '_'
             } else {
                 c
@@ -131,11 +136,7 @@ pub fn sanitise_filename(raw: &str) -> String {
     }
 
     // Prefix reserved Windows device names (case-insensitive, with or without extension).
-    let base = cleaned
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_uppercase();
+    let base = cleaned.split('.').next().unwrap_or("").to_ascii_uppercase();
     if is_windows_reserved_name(&base) {
         cleaned = format!("_{cleaned}");
     }

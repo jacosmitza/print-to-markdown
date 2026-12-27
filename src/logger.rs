@@ -103,6 +103,8 @@ pub fn prune_old_logs(
 }
 
 fn parse_log_date(filename: &str) -> Option<NaiveDate> {
-    let stripped = filename.strip_prefix(LOG_PREFIX)?.strip_suffix(LOG_SUFFIX)?;
+    let stripped = filename
+        .strip_prefix(LOG_PREFIX)?
+        .strip_suffix(LOG_SUFFIX)?;
     NaiveDate::parse_from_str(stripped, "%Y-%m-%d").ok()
 }

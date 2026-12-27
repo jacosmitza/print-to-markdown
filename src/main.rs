@@ -15,7 +15,7 @@ use print_to_markdown::config::{default_logs_dir, default_spool_dir, AppConfig};
 use print_to_markdown::convert::{
     convert_file_to_markdown_with_options, ConversionOptions, ConversionStatus,
 };
-use print_to_markdown::logger::{init_logger, log_event, DEFAULT_RETENTION_DAYS, LogLevel};
+use print_to_markdown::logger::{init_logger, log_event, LogLevel, DEFAULT_RETENTION_DAYS};
 use print_to_markdown::security::{sanitise_filename, write_atomic};
 use print_to_markdown::watcher::run_blocking_watcher;
 
@@ -119,7 +119,7 @@ fn ensure_single_instance_ready() -> bool {
                 );
                 let _ = rfd::MessageDialog::new()
                     .set_title("Print to Markdown")
-                    .set_description(&format!(
+                    .set_description(format!(
                         "Could not close the running instance (PID {}): {err}",
                         existing.pid
                     ))
@@ -131,7 +131,10 @@ fn ensure_single_instance_ready() -> bool {
             log_event(
                 LogLevel::Info,
                 "instance",
-                &format!("Closed previous instance PID {} (v{})", existing.pid, existing.version),
+                &format!(
+                    "Closed previous instance PID {} (v{})",
+                    existing.pid, existing.version
+                ),
             );
         }
     }

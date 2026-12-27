@@ -134,7 +134,9 @@ pub fn terminate_process(pid: u32) -> Result<(), String> {
             .status()
             .map_err(|e| format!("Failed to invoke taskkill for PID {pid}: {e}"))?;
         if !status.success() {
-            return Err(format!("Could not stop process {pid} (exit status {status})."));
+            return Err(format!(
+                "Could not stop process {pid} (exit status {status})."
+            ));
         }
         for _ in 0..10 {
             if !is_process_running(pid) {

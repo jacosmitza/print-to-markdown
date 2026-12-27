@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 /// Attempts to locate the parent directory of a dropped file directly, or best-effort
 /// matches a foreground Office window title against common user folders (Documents,
 /// Desktop, Downloads, OneDrive) when a print job arrives via Level 1 spool queue.
-pub fn detect_source_folder(input_hint: Option<&Path>, spool_dir: Option<&Path>) -> Option<PathBuf> {
+pub fn detect_source_folder(
+    input_hint: Option<&Path>,
+    spool_dir: Option<&Path>,
+) -> Option<PathBuf> {
     // Direct drop: always prefer the dropped file's parent folder unless it lives in spool.
     if let Some(path) = input_hint {
         if let Some(parent) = path.parent() {

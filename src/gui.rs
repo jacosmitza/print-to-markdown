@@ -6,7 +6,10 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::Duration;
 
 use eframe::egui::{self, Color32, RichText, ViewportCommand};
@@ -119,7 +122,11 @@ pub fn run_tray_dock() -> Result<(), eframe::Error> {
         ..Default::default()
     };
 
-    log_event(LogLevel::Info, "tray", "Started tray dock (sleeping until clicked)");
+    log_event(
+        LogLevel::Info,
+        "tray",
+        "Started tray dock (sleeping until clicked)",
+    );
 
     eframe::run_native(
         "Print to Markdown",
@@ -293,22 +300,25 @@ fn make_tray_icon() -> Option<Icon> {
     Icon::from_rgba(rgba, SIZE as u32, SIZE as u32).ok()
 }
 
-fn start_spool_watcher_thread(
-    spool_dir: PathBuf,
-    tx: Sender<UiMessage>,
-    active: Arc<AtomicBool>,
-) {
+fn start_spool_watcher_thread(spool_dir: PathBuf, tx: Sender<UiMessage>, active: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         let failed_dir = spool_dir.join("failed");
         let (fs_tx, fs_rx) = mpsc::channel();
         let Ok(mut watcher) = notify::recommended_watcher(move |res| {
             let _ = fs_tx.send(res);
         }) else {
-            log_event(LogLevel::Error, "tray-watcher", "Could not start filesystem watcher");
+            log_event(
+                LogLevel::Error,
+                "tray-watcher",
+                "Could not start filesystem watcher",
+            );
             return;
         };
 
-        if watcher.watch(&spool_dir, RecursiveMode::NonRecursive).is_err() {
+        if watcher
+            .watch(&spool_dir, RecursiveMode::NonRecursive)
+            .is_err()
+        {
             log_event(
                 LogLevel::Error,
                 "tray-watcher",
@@ -543,7 +553,10 @@ impl PrintToMdApp {
                             log_event(
                                 LogLevel::Info,
                                 "tray",
-                                &format!("Launched elevated printer setup: {}", script_path.display()),
+                                &format!(
+                                    "Launched elevated printer setup: {}",
+                                    script_path.display()
+                                ),
                             );
                             self.push_status(
                                 false,
@@ -615,9 +628,9 @@ impl PrintToMdApp {
                             );
                         }
                         JobOutcome::PasswordRequired => {
-                            let out_dir = res
-                                .output_path
-                                .unwrap_or_else(|| self.config.resolve_output_dir(None).suggested_dir);
+                            let out_dir = res.output_path.unwrap_or_else(|| {
+                                self.config.resolve_output_dir(None).suggested_dir
+                            });
                             self.pending_password = Some(PendingPassword {
                                 source_path: res.source_path,
                                 output_dir: out_dir,
@@ -628,9 +641,9 @@ impl PrintToMdApp {
                             self.set_dock_visible(ctx, true);
                         }
                         JobOutcome::InvalidPassword => {
-                            let out_dir = res
-                                .output_path
-                                .unwrap_or_else(|| self.config.resolve_output_dir(None).suggested_dir);
+                            let out_dir = res.output_path.unwrap_or_else(|| {
+                                self.config.resolve_output_dir(None).suggested_dir
+                            });
                             self.pending_password = Some(PendingPassword {
                                 source_path: res.source_path,
                                 output_dir: out_dir,
@@ -747,7 +760,8 @@ impl eframe::App for PrintToMdApp {
         } else if cancel_save {
             if let Some(cancelled) = self.pending_save.take() {
                 if cancelled.is_spool {
-                    let _ = quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
+                    let _ =
+                        quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
                 }
                 self.push_status(false, "Conversion cancelled by user.".to_string());
             }
@@ -771,11 +785,9 @@ impl eframe::App for PrintToMdApp {
                     if let Some(ref err) = pw.error_message {
                         ui.colored_label(Color32::from_rgb(220, 68, 55), err);
                     }
-                    let resp = ui.add(
-                        egui::TextEdit::singleline(&mut *pw.password_input).password(true),
-                    );
-                    let enter =
-                        resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let resp =
+                        ui.add(egui::TextEdit::singleline(&mut *pw.password_input).password(true));
+                    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.horizontal(|ui| {
                         if ui.button("Unlock & Convert").clicked() || enter {
                             pw_submit = Some((
@@ -798,7 +810,8 @@ impl eframe::App for PrintToMdApp {
         } else if pw_cancel {
             if let Some(cancelled) = self.pending_password.take() {
                 if cancelled.is_spool {
-                    let _ = quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
+                    let _ =
+                        quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
                 }
                 self.push_status(false, "Password prompt cancelled.".to_string());
             }
@@ -857,8 +870,8 @@ impl eframe::App for PrintToMdApp {
                             .add_filter(
                                 "Supported Documents & Images",
                                 &[
-                                    "pdf", "docx", "xlsx", "xlsm", "pptx", "eml",
-                                    "png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "gif",
+                                    "pdf", "docx", "xlsx", "xlsm", "pptx", "eml", "png", "jpg",
+                                    "jpeg", "bmp", "tif", "tiff", "webp", "gif",
                                 ],
                             )
                             .pick_files()
@@ -873,22 +886,26 @@ impl eframe::App for PrintToMdApp {
 
             ui.add_space(6.0);
             ui.label(RichText::new("Status & Errors").small().strong());
-            egui::ScrollArea::vertical().max_height(105.0).show(ui, |ui| {
-                for entry in &self.statuses {
-                    let color = if entry.is_error {
-                        Color32::from_rgb(220, 68, 55)
-                    } else {
-                        Color32::from_rgb(148, 163, 184)
-                    };
-                    ui.colored_label(color, &entry.text);
-                }
-            });
+            egui::ScrollArea::vertical()
+                .max_height(105.0)
+                .show(ui, |ui| {
+                    for entry in &self.statuses {
+                        let color = if entry.is_error {
+                            Color32::from_rgb(220, 68, 55)
+                        } else {
+                            Color32::from_rgb(148, 163, 184)
+                        };
+                        ui.colored_label(color, &entry.text);
+                    }
+                });
 
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("Local-only processing · No telemetry · Assisted with Google Gemini")
-                        .size(10.0),
+                    RichText::new(
+                        "Local-only processing · No telemetry · Assisted with Google Gemini",
+                    )
+                    .size(10.0),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.hyperlink_to(
@@ -933,7 +950,9 @@ fn find_install_printer_script() -> Option<PathBuf> {
             }
             if let Some(parent) = dir.parent() {
                 if let Some(grandparent) = parent.parent() {
-                    let dev = grandparent.join("scripts").join("Install-PrintToMarkdown.ps1");
+                    let dev = grandparent
+                        .join("scripts")
+                        .join("Install-PrintToMarkdown.ps1");
                     if dev.is_file() {
                         return Some(dev);
                     }

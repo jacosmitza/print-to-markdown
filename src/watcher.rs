@@ -11,9 +11,7 @@ use std::time::{Duration, Instant};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use thiserror::Error;
 
-use crate::convert::{
-    convert_file_to_markdown_with_options, ConversionOptions, SupportedFormat,
-};
+use crate::convert::{convert_file_to_markdown_with_options, ConversionOptions, SupportedFormat};
 use crate::logger::{log_event, LogLevel};
 use crate::security::{ensure_contained_path, sanitise_filename, write_atomic};
 
@@ -83,7 +81,11 @@ pub fn process_spool_file(
     let safe_input = match ensure_contained_path(spool_dir, candidate) {
         Ok(p) => p,
         Err(err) => {
-            log_event(LogLevel::Error, "watch", &format!("Rejected spool path: {err}"));
+            log_event(
+                LogLevel::Error,
+                "watch",
+                &format!("Rejected spool path: {err}"),
+            );
             let _ = quarantine_failed(candidate, &failed_dir);
             return Err(err.to_string());
         }
@@ -176,7 +178,9 @@ pub fn run_blocking_watcher(
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() {
-                if let Ok(out) = process_spool_file(spool_dir, output_dir, &path, include_front_matter) {
+                if let Ok(out) =
+                    process_spool_file(spool_dir, output_dir, &path, include_front_matter)
+                {
                     println!("Converted: {}", out.display());
                 }
             }
@@ -192,10 +196,7 @@ pub fn run_blocking_watcher(
     loop {
         match rx.recv() {
             Ok(Ok(event)) => {
-                if !matches!(
-                    event.kind,
-                    EventKind::Create(_) | EventKind::Modify(_)
-                ) {
+                if !matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) {
                     continue;
                 }
                 for path in event.paths {
