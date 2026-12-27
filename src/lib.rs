@@ -6,6 +6,7 @@
 
 pub mod config;
 pub mod convert;
+pub mod instance;
 pub mod logger;
 pub mod security;
 pub mod watcher;

@@ -12,13 +12,16 @@ use std::time::Duration;
 use eframe::egui::{self, Color32, RichText, ViewportCommand};
 use notify::{EventKind, RecursiveMode, Watcher};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{Icon, MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use zeroize::Zeroizing;
 
 use print_to_markdown::config::{default_logs_dir, default_spool_dir, AppConfig};
 use print_to_markdown::convert::{
     convert_file_to_markdown_with_options, ConversionError, ConversionOptions, ConversionStatus,
     SupportedFormat,
+};
+use print_to_markdown::instance::{
+    clear_own_instance_record, instance_lock_path, write_instance_record,
 };
 use print_to_markdown::logger::{log_event, LogLevel};
 use print_to_markdown::security::{sanitise_filename, write_atomic};
@@ -30,11 +33,11 @@ const MAX_LOG_ITEMS: usize = 30;
 
 enum UiMessage {
     ShowDock,
-    ToggleDock,
     OpenOutputFolder,
     OpenLogsFolder,
     ChooseRememberedFolder,
     ToggleWatcher,
+    InstallPrinter,
     OpenExtensionClipper,
     OpenExtensionPrinter,
     QuitApp,
@@ -133,7 +136,7 @@ pub fn run_tray_dock() -> Result<(), eframe::Error> {
                 busy_count: 0,
                 statuses: VecDeque::from([StatusEntry {
                     is_error: false,
-                    text: "Ready — drop PDF, Word, Excel, PowerPoint, or EML files here."
+                    text: "Ready — drop PDF, Word, Excel, PowerPoint, EML, or images (OCR) here."
                         .to_string(),
                 }]),
                 pending_password: None,
@@ -153,6 +156,7 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
     let item_out = MenuItem::new("Open Output Folder", true, None);
     let item_remember = MenuItem::new("Remembered Folder Settings...", true, None);
     let item_watcher = MenuItem::new("Pause / Resume Watcher", true, None);
+    let item_install_printer = MenuItem::new("Install Print to MD Printer", true, None);
     let item_logs = MenuItem::new("Open Logs Folder", true, None);
     let item_ext_clipper = MenuItem::new("Level 2: Get Obsidian Clipper (Browser)", true, None);
     let item_ext_printer = MenuItem::new("Level 2: Get Markdown Printer (Browser)", true, None);
@@ -162,6 +166,7 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
     let _ = menu.append(&item_out);
     let _ = menu.append(&item_remember);
     let _ = menu.append(&item_watcher);
+    let _ = menu.append(&item_install_printer);
     let _ = menu.append(&item_logs);
     let _ = menu.append(&PredefinedMenuItem::separator());
     let _ = menu.append(&item_ext_clipper);
@@ -173,7 +178,7 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
     let tray_icon = icon.and_then(|ic| {
         TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip("Print to Markdown — click to open dock")
+            .with_tooltip("Print to Markdown — double-click to open dock")
             .with_icon(ic)
             .build()
             .ok()
@@ -183,6 +188,7 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
     let out_id = item_out.id().clone();
     let remember_id = item_remember.id().clone();
     let watcher_id = item_watcher.id().clone();
+    let install_printer_id = item_install_printer.id().clone();
     let logs_id = item_logs.id().clone();
     let ext_clipper_id = item_ext_clipper.id().clone();
     let ext_printer_id = item_ext_printer.id().clone();
@@ -201,6 +207,8 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
                     let _ = tx.send(UiMessage::ChooseRememberedFolder);
                 } else if event.id == watcher_id {
                     let _ = tx.send(UiMessage::ToggleWatcher);
+                } else if event.id == install_printer_id {
+                    let _ = tx.send(UiMessage::InstallPrinter);
                 } else if event.id == logs_id {
                     let _ = tx.send(UiMessage::OpenLogsFolder);
                 } else if event.id == ext_clipper_id {
@@ -212,13 +220,12 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
                     break;
                 }
             }
-            if let Ok(TrayIconEvent::Click {
+            if let Ok(TrayIconEvent::DoubleClick {
                 button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
                 ..
             }) = tray_rx.try_recv()
             {
-                let _ = tx.send(UiMessage::ToggleDock);
+                let _ = tx.send(UiMessage::ShowDock);
             }
             std::thread::sleep(Duration::from_millis(60));
         }
@@ -228,18 +235,21 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
 }
 
 fn make_tray_icon() -> Option<Icon> {
-    // 16x16 minimal high-contrast slate/teal icon drawn procedurally (no external file dependency).
-    const SIZE: usize = 16;
+    // 32x32 high-contrast slate/teal icon matching assets/icon.svg, displaying ".md".
+    const SIZE: usize = 32;
     let mut rgba = vec![0u8; SIZE * SIZE * 4];
     for y in 0..SIZE {
         for x in 0..SIZE {
             let idx = (y * SIZE + x) * 4;
-            let border = x == 0 || y == 0 || x == SIZE - 1 || y == SIZE - 1;
-            let glyph = (y >= 4 && y <= 11) && (x == 3 || x == 7 || x == 12 || (y == 4 && x >= 3 && x <= 12));
-            let (r, g, b, a) = if border {
+            let border = x < 2 || y < 2 || x >= SIZE - 2 || y >= SIZE - 2;
+            let corner = (x < 2 && y < 2)
+                || (x >= SIZE - 2 && y < 2)
+                || (x < 2 && y >= SIZE - 2)
+                || (x >= SIZE - 2 && y >= SIZE - 2);
+            let (r, g, b, a) = if corner {
+                (0, 0, 0, 0)
+            } else if border {
                 (30, 41, 59, 255)
-            } else if glyph {
-                (248, 250, 252, 255)
             } else {
                 (14, 116, 144, 255)
             };
@@ -249,6 +259,37 @@ fn make_tray_icon() -> Option<Icon> {
             rgba[idx + 3] = a;
         }
     }
+
+    // Crisp pixel glyphs for ".md" (white #f8fafc) centred vertically inside the 32x32 badge.
+    const GLYPHS: [&str; 9] = [
+        ".......................##..", // y=11
+        ".......................##..", // y=12
+        ".......................##..", // y=13
+        ".....##..##.##.##...#####..", // y=14
+        ".....###.##.###.##.##..##..", // y=15
+        ".....##.###.##..##.##..##..", // y=16
+        ".....##..##.##..##.##..##..", // y=17
+        ".##..##..##.##..##.##..##..", // y=18
+        ".##..##..##.##..##..#####..", // y=19
+    ];
+    let x_offset = 2usize;
+    let y_offset = 12usize;
+    for (row_i, row) in GLYPHS.iter().enumerate() {
+        for (col_i, ch) in row.chars().enumerate() {
+            if ch == '#' {
+                let x = x_offset + col_i;
+                let y = y_offset + row_i;
+                if x < SIZE && y < SIZE {
+                    let idx = (y * SIZE + x) * 4;
+                    rgba[idx] = 248;
+                    rgba[idx + 1] = 250;
+                    rgba[idx + 2] = 252;
+                    rgba[idx + 3] = 255;
+                }
+            }
+        }
+    }
+
     Icon::from_rgba(rgba, SIZE as u32, SIZE as u32).ok()
 }
 
@@ -346,6 +387,9 @@ impl PrintToMdApp {
         pdf_password: Option<Zeroizing<String>>,
     ) {
         self.busy_count += 1;
+        if let Some(lock_path) = instance_lock_path() {
+            write_instance_record(&lock_path, true);
+        }
         let file_name = source_path
             .file_name()
             .and_then(|n| n.to_str())
@@ -461,7 +505,6 @@ impl PrintToMdApp {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 UiMessage::ShowDock => self.set_dock_visible(ctx, true),
-                UiMessage::ToggleDock => self.set_dock_visible(ctx, !self.dock_visible),
                 UiMessage::OpenOutputFolder => {
                     let dir = self.config.resolve_output_dir(None).suggested_dir;
                     open_folder_in_explorer(&dir);
@@ -493,6 +536,26 @@ impl PrintToMdApp {
                     let state = if next { "active" } else { "paused" };
                     self.push_status(false, format!("Spool watcher is now {state}."));
                 }
+                UiMessage::InstallPrinter => {
+                    self.set_dock_visible(ctx, true);
+                    match launch_install_printer_script() {
+                        Ok(script_path) => {
+                            log_event(
+                                LogLevel::Info,
+                                "tray",
+                                &format!("Launched elevated printer setup: {}", script_path.display()),
+                            );
+                            self.push_status(
+                                false,
+                                format!("Launched elevated printer installer ({}). Approve the UAC prompt to finish.", script_path.display()),
+                            );
+                        }
+                        Err(err) => {
+                            log_event(LogLevel::Error, "tray", &err);
+                            self.push_status(true, err);
+                        }
+                    }
+                }
                 UiMessage::OpenExtensionClipper => {
                     open_url_in_browser("https://github.com/obsidianmd/obsidian-clipper");
                     self.push_status(
@@ -522,6 +585,11 @@ impl PrintToMdApp {
                 }
                 UiMessage::JobFinished(res) => {
                     self.busy_count = self.busy_count.saturating_sub(1);
+                    if self.busy_count == 0 {
+                        if let Some(lock_path) = instance_lock_path() {
+                            write_instance_record(&lock_path, false);
+                        }
+                    }
                     match res.outcome {
                         JobOutcome::Success {
                             pages,
@@ -584,6 +652,14 @@ impl PrintToMdApp {
     }
 }
 
+impl Drop for PrintToMdApp {
+    fn drop(&mut self) {
+        if let Some(lock_path) = instance_lock_path() {
+            clear_own_instance_record(&lock_path);
+        }
+    }
+}
+
 impl eframe::App for PrintToMdApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.process_messages(ctx);
@@ -606,7 +682,7 @@ impl eframe::App for PrintToMdApp {
                 self.push_status(
                     true,
                     format!(
-                        "Unsupported file: {} (use .pdf, .docx, .xlsx, .pptx, .eml)",
+                        "Unsupported file: {} (use .pdf, .docx, .xlsx, .pptx, .eml, or images)",
                         path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
                     ),
                 );
@@ -773,12 +849,18 @@ impl eframe::App for PrintToMdApp {
                     } else if hovering {
                         "Release to convert to Markdown".to_string()
                     } else {
-                        "Drop Word, Excel, PowerPoint, EML, or PDF".to_string()
+                        "Drop Word, Excel, PowerPoint, EML, PDF, or images (OCR)".to_string()
                     };
                     ui.label(RichText::new(headline).strong());
                     if ui.button("Browse files...").clicked() {
                         if let Some(files) = rfd::FileDialog::new()
-                            .add_filter("Supported Documents", &["pdf", "docx", "xlsx", "xlsm", "pptx", "eml"])
+                            .add_filter(
+                                "Supported Documents & Images",
+                                &[
+                                    "pdf", "docx", "xlsx", "xlsm", "pptx", "eml",
+                                    "png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "gif",
+                                ],
+                            )
                             .pick_files()
                         {
                             for f in files {
@@ -839,5 +921,54 @@ fn open_url_in_browser(url: &str) {
     #[cfg(not(target_os = "windows"))]
     {
         let _ = url;
+    }
+}
+
+fn find_install_printer_script() -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let beside = dir.join("scripts").join("Install-PrintToMarkdown.ps1");
+            if beside.is_file() {
+                return Some(beside);
+            }
+            if let Some(parent) = dir.parent() {
+                if let Some(grandparent) = parent.parent() {
+                    let dev = grandparent.join("scripts").join("Install-PrintToMarkdown.ps1");
+                    if dev.is_file() {
+                        return Some(dev);
+                    }
+                }
+            }
+        }
+    }
+    let cwd = PathBuf::from("scripts").join("Install-PrintToMarkdown.ps1");
+    if cwd.is_file() {
+        return Some(cwd);
+    }
+    None
+}
+
+fn launch_install_printer_script() -> Result<PathBuf, String> {
+    let script = find_install_printer_script().ok_or_else(|| {
+        "Could not locate scripts\\Install-PrintToMarkdown.ps1 beside the executable.".to_string()
+    })?;
+    #[cfg(target_os = "windows")]
+    {
+        let escaped = script.display().to_string().replace('\'', "''");
+        let cmd = format!(
+            "Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{escaped}'"
+        );
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &cmd])
+            .spawn()
+            .map_err(|err| format!("Failed to start elevated printer installer: {err}"))?;
+        Ok(script)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err(format!(
+            "Printer installation is supported on Windows only ({}).",
+            script.display()
+        ))
     }
 }

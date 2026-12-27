@@ -3,6 +3,8 @@
 // Purpose: Entrypoint for Print to Markdown supporting CLI (`convert`, `watch`)
 //          and Level 3 desktop tray / floating dock mode (`tray`, or no arguments).
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod gui;
 mod office_detect;
 
@@ -48,12 +50,94 @@ fn main() -> ExitCode {
 }
 
 fn launch_tray() -> ExitCode {
+    if !ensure_single_instance_ready() {
+        return ExitCode::SUCCESS;
+    }
     if let Err(err) = gui::run_tray_dock() {
         log_event(LogLevel::Error, "tray", &format!("Tray UI failed: {err}"));
         eprintln!("Failed to start tray dock: {err}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+/// Checks if another Print to Markdown instance is running.
+/// Prompts the user before terminating the existing instance (noting newer/busy state).
+fn ensure_single_instance_ready() -> bool {
+    use print_to_markdown::instance::{
+        compare_versions, instance_lock_path, is_process_running, read_instance_record,
+        terminate_process, write_instance_record, VersionRelation,
+    };
+
+    let Some(lock_path) = instance_lock_path() else {
+        return true;
+    };
+
+    if let Some(existing) = read_instance_record(&lock_path) {
+        if is_process_running(existing.pid) {
+            let current_ver = env!("CARGO_PKG_VERSION");
+            let relation = compare_versions(current_ver, &existing.version);
+            let prompt = match (relation, existing.busy) {
+                (VersionRelation::Newer, false) => format!(
+                    "An older version (v{}) of Print to Markdown is running and idle.\n\nClose it and launch v{current_ver} instead?",
+                    existing.version
+                ),
+                (VersionRelation::Newer, true) => format!(
+                    "An older version (v{}) of Print to Markdown is currently busy converting a file.\n\nForce-close it and launch v{current_ver} anyway?",
+                    existing.version
+                ),
+                (_, true) => format!(
+                    "Print to Markdown (v{}) is already running and currently busy converting a file.\n\nForce-close the other instance and start this one?",
+                    existing.version
+                ),
+                (_, false) => format!(
+                    "Print to Markdown (v{}) is already running.\n\nClose the other instance and start this one?",
+                    existing.version
+                ),
+            };
+
+            let choice = rfd::MessageDialog::new()
+                .set_title("Print to Markdown — Already Running")
+                .set_description(&prompt)
+                .set_buttons(rfd::MessageButtons::YesNo)
+                .show();
+
+            if choice != rfd::MessageDialogResult::Yes {
+                log_event(
+                    LogLevel::Info,
+                    "instance",
+                    &format!("User declined closing existing PID {}", existing.pid),
+                );
+                return false;
+            }
+
+            if let Err(err) = terminate_process(existing.pid) {
+                log_event(
+                    LogLevel::Error,
+                    "instance",
+                    &format!("Failed terminating PID {}: {err}", existing.pid),
+                );
+                let _ = rfd::MessageDialog::new()
+                    .set_title("Print to Markdown")
+                    .set_description(&format!(
+                        "Could not close the running instance (PID {}): {err}",
+                        existing.pid
+                    ))
+                    .set_buttons(rfd::MessageButtons::Ok)
+                    .show();
+                return false;
+            }
+
+            log_event(
+                LogLevel::Info,
+                "instance",
+                &format!("Closed previous instance PID {} (v{})", existing.pid, existing.version),
+            );
+        }
+    }
+
+    write_instance_record(&lock_path, false);
+    true
 }
 
 fn run_convert_cli(args: &[String]) -> ExitCode {
@@ -186,7 +270,7 @@ fn print_usage() {
          \tprint-to-markdown convert <input> [output.md] [--no-front-matter]\n\
          \tprint-to-markdown watch [spool_dir] [output_dir] [--no-front-matter]\n\
          \n\
-         Supported formats: .pdf, .docx, .xlsx, .xlsm, .pptx, .eml",
+         Supported formats: .pdf, .docx, .xlsx, .xlsm, .pptx, .eml, .png, .jpg, .jpeg, .bmp, .tif, .tiff, .webp, .gif",
         env!("CARGO_PKG_VERSION")
     );
 }
