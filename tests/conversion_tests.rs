@@ -210,3 +210,21 @@ fn rejects_unsupported_extension() {
     assert!(matches!(err, Err(ConversionError::UnsupportedFormat(_))));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn recognises_common_image_extensions_for_ocr() {
+    use print_to_markdown::SupportedFormat;
+    for ext in ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "gif", "PNG", "JPG"] {
+        let p = PathBuf::from(format!("sample.{ext}"));
+        assert_eq!(SupportedFormat::from_path(&p), Some(SupportedFormat::Image));
+    }
+}
+
+#[test]
+fn compares_instance_semver_correctly() {
+    use print_to_markdown::instance::{compare_versions, VersionRelation};
+    assert_eq!(compare_versions("0.2.0", "0.1.9"), VersionRelation::Newer);
+    assert_eq!(compare_versions("v0.1.1", "0.1.0"), VersionRelation::Newer);
+    assert_eq!(compare_versions("0.1.0", "0.1.0"), VersionRelation::Same);
+    assert_eq!(compare_versions("0.1.0", "0.2.0"), VersionRelation::Older);
+}
