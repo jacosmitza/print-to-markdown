@@ -1,0 +1,118 @@
+# Author: Jaco Smit & Google Gemini
+# Date: 2026-12-27
+# Purpose: Build, test, package (Inno Setup), and optionally Authenticode-sign
+#          Print to Markdown via SignPath Foundation on GitHub-hosted runners.
+
+name: Build, Test & Sign
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Build & Package (Windows x64)
+    runs-on: windows-latest
+    outputs:
+      exe-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+      installer-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy lints
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run release test suite
+        run: cargo test --release
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Compile Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command ISCC.exe).Source
+          }
+          & $iscc "packaging\print-to-markdown.iss"
+
+      - name: Upload unsigned executable artifact
+        id: upload-unsigned-exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: print-to-markdown-unsigned-exe
+          path: target/release/print-to-markdown.exe
+          if-no-files-found: error
+
+      - name: Upload unsigned installer artifact
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: print-to-markdown-unsigned-installer
+          path: packaging/Output/PrintToMarkdown-Setup-*.exe
+          if-no-files-found: error
+
+  sign-with-signpath:
+    name: Sign via SignPath Foundation
+    needs: build-windows
+    if: github.event_name != 'pull_request' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != ''
+    runs-on: windows-latest
+    steps:
+      - name: Submit executable for SignPath signing
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ needs.build-windows.outputs.exe-artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-exe
+
+      - name: Submit installer for SignPath signing
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ needs.build-windows.outputs.installer-artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installer
+
+      - name: Upload signed artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: print-to-markdown-signed
+          path: |
+            signed-exe/**
+            signed-installer/**
+          if-no-files-found: error
