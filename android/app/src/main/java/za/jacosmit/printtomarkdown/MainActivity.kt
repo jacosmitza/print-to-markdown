@@ -159,19 +159,45 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null) return
-        val uri: Uri? = when (intent.action) {
-            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        val uris = mutableListOf<Uri>()
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val streamUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (streamUri != null) {
+                    uris.add(streamUri)
+                } else {
+                    intent.clipData?.let { clip ->
+                        for (i in 0 until clip.itemCount) {
+                            clip.getItemAt(i)?.uri?.let { uris.add(it) }
+                        }
+                    }
+                }
             }
-            Intent.ACTION_VIEW -> intent.data
-            else -> null
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                if (!list.isNullOrEmpty()) {
+                    uris.addAll(list)
+                } else {
+                    intent.clipData?.let { clip ->
+                        for (i in 0 until clip.itemCount) {
+                            clip.getItemAt(i)?.uri?.let { uris.add(it) }
+                        }
+                    }
+                }
+            }
+            Intent.ACTION_VIEW -> intent.data?.let { uris.add(it) }
         }
-        if (uri != null) {
-            handleIncomingUri(uri, password = null)
-        }
+        uris.forEach { uri -> handleIncomingUri(uri, password = null) }
     }
 
     private fun handleIncomingUri(uri: Uri, password: String?) {
@@ -183,7 +209,8 @@ class MainActivity : AppCompatActivity() {
             }
             when (outcome) {
                 is ConversionOutcome.Success -> {
-                    val safeName = "${SecurityUtils.sanitiseFilename(outcome.title)}.md"
+                    val originalStem = displayName.substringBeforeLast('.', displayName)
+                    val safeName = "${SecurityUtils.sanitiseFilename(originalStem)}.md"
                     val savedDesc = withContext(Dispatchers.IO) {
                         saveMarkdown(safeName, outcome.markdown)
                     }
