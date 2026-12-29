@@ -155,6 +155,15 @@ try {
         throw "Expected release binary not found: $appExe"
     }
 
+    # Maintain an always-current standalone copy under dist\ for direct launching without reinstalling.
+    $distDir = Join-Path $RepoRoot 'dist'
+    if (-not (Test-Path -LiteralPath $distDir)) {
+        New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+    }
+    $distExe = Join-Path $distDir 'print-to-markdown.exe'
+    Copy-Item -LiteralPath $appExe -Destination $distExe -Force
+    Write-Log -Level 'INFO' -Message "Updated local latest binary: $distExe"
+
     if ($Sign -and $signTool) {
         Invoke-CodeSign -FilePath $appExe -SignToolPath $signTool
         foreach ($psFile in @(
@@ -174,7 +183,7 @@ try {
     & $iscc $issPath
     if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed (exit code $LASTEXITCODE)" }
 
-    $installerExe = Join-Path $RepoRoot 'packaging\Output\PrintToMarkdown-Setup-0.2.0.exe'
+    $installerExe = Join-Path $RepoRoot 'packaging\Output\PrintToMarkdown-Setup-0.3.1.exe'
     if (-not (Test-Path -LiteralPath $installerExe)) {
         throw "Expected installer EXE not found: $installerExe"
     }

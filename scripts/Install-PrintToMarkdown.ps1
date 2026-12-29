@@ -119,6 +119,26 @@ try {
     }
 
     Write-Log -Level 'INFO' -Message "Setup complete. Print to '$PrinterName' and save PDFs into: $SpoolDir"
+
+    # Add a "Send to -> Print to Markdown" Explorer shortcut for direct conversion
+    # without re-printing or rasterising existing PDF/Office/image files.
+    $appExe = Join-Path (Split-Path -Parent $PSScriptRoot) 'print-to-markdown.exe'
+    if (-not (Test-Path -LiteralPath $appExe)) {
+        $appExe = Join-Path (Split-Path -Parent $PSScriptRoot) 'dist\print-to-markdown.exe'
+    }
+    if (Test-Path -LiteralPath $appExe) {
+        $sendToDir = Join-Path $env:APPDATA 'Microsoft\Windows\SendTo'
+        if (Test-Path -LiteralPath $sendToDir) {
+            $shortcutPath = Join-Path $sendToDir 'Print to Markdown.lnk'
+            $wsh = New-Object -ComObject WScript.Shell
+            $shortcut = $wsh.CreateShortcut($shortcutPath)
+            $shortcut.TargetPath = $appExe
+            $shortcut.WorkingDirectory = Split-Path -Parent $appExe
+            $shortcut.Description = 'Convert file directly to Markdown (no re-printing)'
+            $shortcut.Save()
+            Write-Log -Level 'INFO' -Message "Created Send To shortcut: $shortcutPath"
+        }
+    }
 }
 catch {
     if (Test-Path -LiteralPath $LogDir) {
