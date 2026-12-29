@@ -183,7 +183,7 @@ try {
     & $iscc $issPath
     if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed (exit code $LASTEXITCODE)" }
 
-    $installerExe = Join-Path $RepoRoot 'packaging\Output\PrintToMarkdown-Setup-0.3.1.exe'
+    $installerExe = Join-Path $RepoRoot 'packaging\Output\PrintToMarkdown-Setup-0.4.0.exe'
     if (-not (Test-Path -LiteralPath $installerExe)) {
         throw "Expected installer EXE not found: $installerExe"
     }
