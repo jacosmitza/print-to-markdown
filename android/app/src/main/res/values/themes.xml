@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.PrintToMarkdown" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#0e7490</item>
+        <item name="colorSecondary">#38bdf8</item>
+    </style>
+</resources>
