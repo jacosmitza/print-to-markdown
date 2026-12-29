@@ -1,8 +1,9 @@
 ; Author: Jaco Smit & Google Gemini
-; Date: 2026-12-25
+; Date: 2026-12-29
 ; Purpose: EDR-friendly Inno Setup installer (no self-extracting --onefile packer, no UPX).
 ;          Sign both target\release\print-to-markdown.exe and the generated installer EXE
-;          with SHA-256 Authenticode via signtool.exe before distribution.
+;          with an RSA (<= 4096-bit) SHA-256 Authenticode cert and RFC 3161 timestamp
+;          via http://timestamp.digicert.com (avoid https:// trap on Win 11 24H2 SDK 10.0.26100.0).
 
 #define MyAppName "Print to Markdown"
 #define MyAppVersion "0.2.0"
@@ -27,6 +28,9 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Print to Markdown
+CloseApplications=force
+CloseApplicationsFilter=print-to-markdown.exe
+RestartApplications=no
 
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -50,3 +54,22 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "tray"; Description: "Launch {#My
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\Uninstall-PrintToMarkdown.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "RemovePrinterQueue"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  // Background tray apps have no visible window when sleeping, so ensure any
+  // running instance is terminated cleanly before overwriting files.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#MyAppExeName} /F /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#MyAppExeName} /F /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := True;
+end;
