@@ -27,7 +27,7 @@ Local-first Windows utility for converting **PDF, Word (`.docx`), Excel (`.xlsx`
 | Purpose | Crate | Locked Version | Licence |
 | --- | --- | --- | --- |
 | PDF-to-Markdown (pure Rust, bounded) | `yolowpdf` | `0.1.2` | MIT |
-| In-memory encrypted PDF decryption | `lopdf` | `0.35.0` | MIT |
+| In-memory encrypted PDF decryption | `lopdf` | `0.48.0` | MIT |
 | Office OpenXML ZIP & XML parsing | `zip`, `quick-xml` | `2.6.1`, `0.37.5` | MIT |
 | Excel (`.xlsx`/`.xlsm`) parsing | `calamine` | `0.28.0` | MIT |
 | Email (`.eml`) parsing | `mail-parser` | `0.9.4` | Apache-2.0 OR MIT |
@@ -107,8 +107,8 @@ signtool.exe verify /pa /v "target\release\print-to-markdown.exe"
 Set-AuthenticodeSignature -FilePath "scripts\Install-PrintToMarkdown.ps1" -HashAlgorithm SHA256 -TimestampServer http://timestamp.digicert.com
 Set-AuthenticodeSignature -FilePath "scripts\Uninstall-PrintToMarkdown.ps1" -HashAlgorithm SHA256 -TimestampServer http://timestamp.digicert.com
 
-signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "packaging\Output\PrintToMarkdown-Setup-0.2.0.exe"
-signtool.exe verify /pa /v "packaging\Output\PrintToMarkdown-Setup-0.2.0.exe"
+signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "packaging\Output\PrintToMarkdown-Setup-0.3.1.exe"
+signtool.exe verify /pa /v "packaging\Output\PrintToMarkdown-Setup-0.3.1.exe"
 ```
 
 - In managed corporate environments, whitelist by **code-signing certificate thumbprint/subject**, not file hash.

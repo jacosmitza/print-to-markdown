@@ -1,6 +1,6 @@
 [package]
 name = "print-to-markdown"
-version = "0.2.0"
+version = "0.3.1"
 edition = "2021"
 authors = ["Jaco Smit"]
 description = "Local-first Windows Print to Markdown utility supporting PDF, DOCX, XLSX, PPTX, and EML with a virtual printer spool watcher and floating drag-and-drop dock."
@@ -19,7 +19,7 @@ path = "src/main.rs"
 # Core PDF extraction (MIT, pure Rust, bounded limits, scanned-page detection)
 yolowpdf = "0.1"
 # In-memory decryption for password-protected PDFs before passing to yolowpdf
-lopdf = "0.35"
+lopdf = "0.48"
 # Office OpenXML & Email pure-Rust parsers
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"
