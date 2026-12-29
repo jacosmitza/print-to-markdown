@@ -1,31 +1,60 @@
 // Author: Jaco Smit & Google Gemini
-// Date: 2026-12-25
-// Purpose: Best-effort detection of the original folder of an active Office document
-//          (Word, Excel, PowerPoint) without shell-outs to cmd.exe or PowerShell.
+// Date: 2026-12-29
+// Purpose: Best-effort detection of the original folder and filename stem of an active
+//          document (Word, Excel, PowerPoint, Acrobat, Notepad, LibreOffice, browsers, Outlook)
+//          without shell-outs to cmd.exe or PowerShell.
 
 use std::path::{Path, PathBuf};
 
-/// Attempts to locate the parent directory of a dropped file directly, or best-effort
-/// matches a foreground Office window title against common user folders (Documents,
-/// Desktop, Downloads, OneDrive) when a print job arrives via Level 1 spool queue.
+/// Best-effort source metadata detected for a dropped or printed file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DetectedSource {
+    pub folder: Option<PathBuf>,
+    pub original_stem: Option<String>,
+}
+
+/// Detects both the original folder and original filename stem (without extension)
+/// so printed `.md` files preserve the source document's name instead of `print-job-<ts>.md`.
+pub fn detect_source_info(input_hint: Option<&Path>, spool_dir: Option<&Path>) -> DetectedSource {
+    // Direct drop / Send To: use the file's own parent folder and exact stem.
+    if let Some(path) = input_hint {
+        let is_spool = path
+            .parent()
+            .is_some_and(|parent| spool_dir.is_some_and(|s| parent.starts_with(s)));
+        if !is_spool {
+            let folder = path.parent().filter(|p| p.is_dir()).map(Path::to_path_buf);
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(ToOwned::to_owned);
+            return DetectedSource {
+                folder,
+                original_stem: stem,
+            };
+        }
+    }
+
+    // Level 1 print job: inspect foreground window title before the Save prompt opens.
+    let Some(title) = foreground_window_title() else {
+        return DetectedSource::default();
+    };
+    let Some(stem) = extract_source_stem_from_title(&title) else {
+        return DetectedSource::default();
+    };
+    let folder = find_matching_document_folder(&stem);
+    DetectedSource {
+        folder,
+        original_stem: Some(stem),
+    }
+}
+
+/// Backwards-compatible wrapper returning only the detected source folder.
+#[allow(dead_code)]
 pub fn detect_source_folder(
     input_hint: Option<&Path>,
     spool_dir: Option<&Path>,
 ) -> Option<PathBuf> {
-    // Direct drop: always prefer the dropped file's parent folder unless it lives in spool.
-    if let Some(path) = input_hint {
-        if let Some(parent) = path.parent() {
-            let is_spool = spool_dir.is_some_and(|s| parent.starts_with(s));
-            if !is_spool && parent.is_dir() {
-                return Some(parent.to_path_buf());
-            }
-        }
-    }
-
-    // Level 1 print job: inspect foreground window title for an Office document name.
-    let title = foreground_window_title()?;
-    let doc_stem = extract_office_title_stem(&title)?;
-    find_matching_document_folder(&doc_stem)
+    detect_source_info(input_hint, spool_dir).folder
 }
 
 #[cfg(target_os = "windows")]
@@ -60,20 +89,58 @@ fn foreground_window_title() -> Option<String> {
     None
 }
 
-/// Extracts the document stem from titles such as:
-/// - "Quarterly Report.docx - Word"
-/// - "Budget.xlsx - Excel"
-/// - "Roadmap.pptx - PowerPoint"
-fn extract_office_title_stem(title: &str) -> Option<String> {
-    for suffix in [" - Word", " - Excel", " - PowerPoint", " - Adobe Acrobat"] {
-        if let Some(left) = title.strip_suffix(suffix) {
-            let trimmed = left.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_string());
-            }
+/// Extracts the clean document stem (stripping app suffix and known document extension)
+/// from window titles such as:
+/// - "Quarterly Report.docx - Word" -> "Quarterly Report"
+/// - "Budget.xlsx - Excel" -> "Budget"
+/// - "Notes.txt - Notepad" -> "Notes"
+/// - "Invoice.pdf - Microsoft Edge" -> "Invoice"
+pub fn extract_source_stem_from_title(title: &str) -> Option<String> {
+    const SUFFIXES: [&str; 12] = [
+        " - Word",
+        " - Excel",
+        " - PowerPoint",
+        " - Adobe Acrobat",
+        " - Notepad",
+        " - LibreOffice Writer",
+        " - LibreOffice Calc",
+        " - LibreOffice Impress",
+        " - Microsoft Edge",
+        " - Google Chrome",
+        " - Brave",
+        " - Outlook",
+    ];
+    let raw = SUFFIXES
+        .iter()
+        .find_map(|suffix| title.strip_suffix(suffix))
+        .map(str::trim)?;
+    if raw.is_empty() {
+        return None;
+    }
+
+    // Strip a leading unsaved marker (e.g. "*Notes.txt") and known file extensions.
+    let cleaned = raw.trim_start_matches('*').trim();
+    let stem = strip_known_extension(cleaned);
+    let final_stem = stem.trim();
+    if final_stem.is_empty() {
+        None
+    } else {
+        Some(final_stem.to_string())
+    }
+}
+
+fn strip_known_extension(name: &str) -> &str {
+    const EXTS: [&str; 15] = [
+        ".docx", ".doc", ".xlsx", ".xlsm", ".xls", ".pptx", ".ppt", ".pdf", ".eml", ".txt", ".png",
+        ".jpg", ".jpeg", ".webp", ".bmp",
+    ];
+    let lower = name.to_ascii_lowercase();
+    for ext in EXTS {
+        if lower.ends_with(ext) && name.len() > ext.len() {
+            return &name[..name.len() - ext.len()];
         }
     }
-    None
+    name
 }
 
 /// Searches direct children of user-owned document folders (bounded, no deep crawl)
@@ -122,4 +189,34 @@ fn find_matching_document_folder(filename_or_stem: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_source_stem_from_title;
+
+    #[test]
+    fn extracts_clean_stems_from_common_window_titles() {
+        assert_eq!(
+            extract_source_stem_from_title("Quarterly Report.docx - Word"),
+            Some("Quarterly Report".to_string())
+        );
+        assert_eq!(
+            extract_source_stem_from_title("Budget.xlsx - Excel"),
+            Some("Budget".to_string())
+        );
+        assert_eq!(
+            extract_source_stem_from_title("*Notes.txt - Notepad"),
+            Some("Notes".to_string())
+        );
+        assert_eq!(
+            extract_source_stem_from_title("Invoice.pdf - Microsoft Edge"),
+            Some("Invoice".to_string())
+        );
+        assert_eq!(
+            extract_source_stem_from_title("Roadmap.pptx - PowerPoint"),
+            Some("Roadmap".to_string())
+        );
+        assert_eq!(extract_source_stem_from_title("Unknown Window"), None);
+    }
 }

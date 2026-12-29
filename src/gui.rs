@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc,
+    Arc, Mutex,
 };
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ use print_to_markdown::logger::{log_event, LogLevel};
 use print_to_markdown::security::{sanitise_filename, write_atomic};
 use print_to_markdown::watcher::{ensure_spool_layout, quarantine_failed};
 
-use crate::office_detect::detect_source_folder;
+use crate::office_detect::detect_source_info;
 
 const MAX_LOG_ITEMS: usize = 30;
 
@@ -51,7 +51,9 @@ enum UiMessage {
 struct JobResult {
     file_name: String,
     source_path: PathBuf,
+    output_dir: Option<PathBuf>,
     output_path: Option<PathBuf>,
+    output_stem: String,
     is_spool: bool,
     outcome: JobOutcome,
 }
@@ -70,6 +72,7 @@ enum JobOutcome {
 struct PendingPassword {
     source_path: PathBuf,
     output_dir: PathBuf,
+    output_stem: String,
     is_spool: bool,
     error_message: Option<String>,
     password_input: Zeroizing<String>,
@@ -79,6 +82,7 @@ struct PendingPassword {
 
 struct PendingSavePrompt {
     source_path: PathBuf,
+    output_stem: String,
     is_spool: bool,
     suggested_dir: PathBuf,
     reason: String,
@@ -102,9 +106,15 @@ pub fn run_tray_dock() -> Result<(), eframe::Error> {
 
     let (tx, rx) = mpsc::channel::<UiMessage>();
     let watcher_active = Arc::new(AtomicBool::new(config.watcher_enabled));
+    let shared_ctx: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
 
-    let tray_state = build_system_tray(tx.clone());
-    start_spool_watcher_thread(spool_dir.clone(), tx.clone(), Arc::clone(&watcher_active));
+    let tray_state = build_system_tray(tx.clone(), Arc::clone(&shared_ctx));
+    start_spool_watcher_thread(
+        spool_dir.clone(),
+        tx.clone(),
+        Arc::clone(&watcher_active),
+        Arc::clone(&shared_ctx),
+    );
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Print to Markdown")
@@ -133,7 +143,10 @@ pub fn run_tray_dock() -> Result<(), eframe::Error> {
     eframe::run_native(
         "Print to Markdown",
         options,
-        Box::new(move |_cc| {
+        Box::new(move |cc| {
+            if let Ok(mut guard) = shared_ctx.lock() {
+                *guard = Some(cc.egui_ctx.clone());
+            }
             Ok(Box::new(PrintToMdApp {
                 config,
                 spool_dir,
@@ -159,7 +172,10 @@ struct TrayHolder {
     _icon: Option<TrayIcon>,
 }
 
-fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
+fn build_system_tray(
+    tx: Sender<UiMessage>,
+    shared_ctx: Arc<Mutex<Option<egui::Context>>>,
+) -> TrayHolder {
     let menu = Menu::new();
     let item_open = MenuItem::new("Open Floating Dock", true, None);
     let item_out = MenuItem::new("Open Output Folder", true, None);
@@ -210,20 +226,28 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
             if let Ok(event) = menu_rx.try_recv() {
                 if event.id == open_id {
                     let _ = tx.send(UiMessage::ShowDock);
+                    wake_dock_window(&shared_ctx);
                 } else if event.id == out_id {
                     let _ = tx.send(UiMessage::OpenOutputFolder);
+                    request_repaint(&shared_ctx);
                 } else if event.id == remember_id {
                     let _ = tx.send(UiMessage::ChooseRememberedFolder);
+                    request_repaint(&shared_ctx);
                 } else if event.id == watcher_id {
                     let _ = tx.send(UiMessage::ToggleWatcher);
+                    request_repaint(&shared_ctx);
                 } else if event.id == install_printer_id {
                     let _ = tx.send(UiMessage::InstallPrinter);
+                    wake_dock_window(&shared_ctx);
                 } else if event.id == logs_id {
                     let _ = tx.send(UiMessage::OpenLogsFolder);
+                    request_repaint(&shared_ctx);
                 } else if event.id == ext_clipper_id {
                     let _ = tx.send(UiMessage::OpenExtensionClipper);
+                    request_repaint(&shared_ctx);
                 } else if event.id == ext_printer_id {
                     let _ = tx.send(UiMessage::OpenExtensionPrinter);
+                    request_repaint(&shared_ctx);
                 } else if event.id == quit_id {
                     log_event(LogLevel::Info, "tray", "Exiting via tray menu");
                     if let Some(lock_path) = instance_lock_path() {
@@ -239,6 +263,7 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
             }) = tray_rx.try_recv()
             {
                 let _ = tx.send(UiMessage::ShowDock);
+                wake_dock_window(&shared_ctx);
             }
             std::thread::sleep(Duration::from_millis(60));
         }
@@ -306,7 +331,43 @@ fn make_tray_icon() -> Option<Icon> {
     Icon::from_rgba(rgba, SIZE as u32, SIZE as u32).ok()
 }
 
-fn start_spool_watcher_thread(spool_dir: PathBuf, tx: Sender<UiMessage>, active: Arc<AtomicBool>) {
+fn request_repaint(shared_ctx: &Arc<Mutex<Option<egui::Context>>>) {
+    if let Ok(guard) = shared_ctx.lock() {
+        if let Some(ref ctx) = *guard {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// Wakes a hidden/minimised floating dock window on Windows immediately (since winit stops
+/// pumping redraws for hidden HWNDs) and triggers an egui repaint.
+fn wake_dock_window(shared_ctx: &Arc<Mutex<Option<egui::Context>>>) {
+    #[cfg(target_os = "windows")]
+    #[allow(unsafe_code)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+        };
+        let title: Vec<u16> = "Print to Markdown\0".encode_utf16().collect();
+        // SAFETY: title is NUL-terminated UTF-16; returned HWND is checked for null before use.
+        unsafe {
+            let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+            if !hwnd.is_null() {
+                ShowWindow(hwnd, SW_SHOW);
+                ShowWindow(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+            }
+        }
+    }
+    request_repaint(shared_ctx);
+}
+
+fn start_spool_watcher_thread(
+    spool_dir: PathBuf,
+    tx: Sender<UiMessage>,
+    active: Arc<AtomicBool>,
+    shared_ctx: Arc<Mutex<Option<egui::Context>>>,
+) {
     std::thread::spawn(move || {
         let failed_dir = spool_dir.join("failed");
         let (fs_tx, fs_rx) = mpsc::channel();
@@ -337,19 +398,63 @@ fn start_spool_watcher_thread(spool_dir: PathBuf, tx: Sender<UiMessage>, active:
             if !active.load(Ordering::Relaxed) {
                 continue;
             }
-            if !matches!(event.kind, EventKind::Create(_)) {
+            if !matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) {
                 continue;
             }
             for path in event.paths {
                 if !path.is_file() || path.starts_with(&failed_dir) {
                     continue;
                 }
-                if SupportedFormat::from_path(&path).is_some() {
-                    let _ = tx.send(UiMessage::SpoolFileArrived(path));
+                if SupportedFormat::from_path(&path).is_none() {
+                    continue;
                 }
+                let fname = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                // Ignore already-claimed job files so renaming incoming.pdf does not fire twice.
+                if fname.starts_with("print-job-") {
+                    continue;
+                }
+                // Wait briefly for spoolsv.exe to finish flushing bytes to disk before moving.
+                let job_path = if fname == "incoming.pdf" {
+                    match claim_incoming_spool_job(&path, &spool_dir) {
+                        Some(claimed) => claimed,
+                        None => continue,
+                    }
+                } else {
+                    path
+                };
+                let _ = tx.send(UiMessage::SpoolFileArrived(job_path));
+                wake_dock_window(&shared_ctx);
             }
         }
     });
+}
+
+/// Waits until `incoming.pdf` stops growing and atomically renames it to a unique
+/// `print-job-<unix_ms>.pdf` so consecutive prints never overwrite each other.
+fn claim_incoming_spool_job(incoming: &Path, spool_dir: &Path) -> Option<PathBuf> {
+    let mut prev_len: Option<u64> = None;
+    for _ in 0..20 {
+        let len = std::fs::metadata(incoming).ok()?.len();
+        if len > 0 && prev_len == Some(len) {
+            break;
+        }
+        prev_len = Some(len);
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let dest = spool_dir.join(format!("print-job-{ts}.pdf"));
+    if std::fs::rename(incoming, &dest).is_ok() {
+        Some(dest)
+    } else {
+        None
+    }
 }
 
 struct PrintToMdApp {
@@ -376,17 +481,29 @@ impl PrintToMdApp {
 
     fn set_dock_visible(&mut self, ctx: &egui::Context, visible: bool) {
         self.dock_visible = visible;
-        ctx.send_viewport_cmd(ViewportCommand::Visible(visible));
         if visible {
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
             ctx.send_viewport_cmd(ViewportCommand::Focus);
+        } else {
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
     }
 
     fn queue_save_prompt(&mut self, ctx: &egui::Context, source_path: PathBuf, is_spool: bool) {
-        let detected = detect_source_folder(Some(&source_path), Some(&self.spool_dir));
-        let resolution = self.config.resolve_output_dir(detected.as_deref());
+        let detected = detect_source_info(Some(&source_path), Some(&self.spool_dir));
+        let resolution = self.config.resolve_output_dir(detected.folder.as_deref());
+        let output_stem = detected.original_stem.unwrap_or_else(|| {
+            source_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("document")
+                .to_string()
+        });
         self.pending_save = Some(PendingSavePrompt {
             source_path,
+            output_stem,
             is_spool,
             suggested_dir: resolution.suggested_dir,
             reason: resolution.reason,
@@ -399,6 +516,7 @@ impl PrintToMdApp {
         &mut self,
         source_path: PathBuf,
         output_dir: PathBuf,
+        output_stem: String,
         is_spool: bool,
         pdf_password: Option<Zeroizing<String>>,
     ) {
@@ -411,7 +529,7 @@ impl PrintToMdApp {
             .and_then(|n| n.to_str())
             .unwrap_or("document")
             .to_string();
-        self.push_status(false, format!("Converting {file_name}..."));
+        self.push_status(false, format!("Converting {output_stem}..."));
 
         let include_front_matter = self.config.include_front_matter;
         let spool_dir = self.spool_dir.clone();
@@ -426,11 +544,8 @@ impl PrintToMdApp {
 
             let result = match convert_file_to_markdown_with_options(&source_path, &options) {
                 Ok(converted) => {
-                    let stem = source_path
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("document");
-                    let out_path = output_dir.join(format!("{}.md", sanitise_filename(stem)));
+                    let safe_stem = sanitise_filename(&output_stem);
+                    let out_path = output_dir.join(format!("{safe_stem}.md"));
                     match write_atomic(&out_path, converted.markdown.as_bytes()) {
                         Ok(()) => {
                             if is_spool {
@@ -452,9 +567,11 @@ impl PrintToMdApp {
                                 ),
                             );
                             JobResult {
-                                file_name,
+                                file_name: format!("{safe_stem}.md"),
                                 source_path,
+                                output_dir: Some(output_dir),
                                 output_path: Some(out_path),
+                                output_stem,
                                 is_spool,
                                 outcome: JobOutcome::Success {
                                     pages: converted.pages,
@@ -472,7 +589,9 @@ impl PrintToMdApp {
                             JobResult {
                                 file_name,
                                 source_path,
+                                output_dir: None,
                                 output_path: None,
+                                output_stem,
                                 is_spool,
                                 outcome: JobOutcome::Error(err.to_string()),
                             }
@@ -482,14 +601,18 @@ impl PrintToMdApp {
                 Err(ConversionError::PasswordRequired) => JobResult {
                     file_name,
                     source_path,
-                    output_path: Some(output_dir),
+                    output_dir: Some(output_dir),
+                    output_path: None,
+                    output_stem,
                     is_spool,
                     outcome: JobOutcome::PasswordRequired,
                 },
                 Err(ConversionError::InvalidPassword) => JobResult {
                     file_name,
                     source_path,
-                    output_path: Some(output_dir),
+                    output_dir: Some(output_dir),
+                    output_path: None,
+                    output_stem,
                     is_spool,
                     outcome: JobOutcome::InvalidPassword,
                 },
@@ -506,7 +629,9 @@ impl PrintToMdApp {
                     JobResult {
                         file_name,
                         source_path,
+                        output_dir: None,
                         output_path: None,
+                        output_stem,
                         is_spool,
                         outcome: JobOutcome::Error(msg),
                     }
@@ -634,12 +759,13 @@ impl PrintToMdApp {
                             );
                         }
                         JobOutcome::PasswordRequired => {
-                            let out_dir = res.output_path.unwrap_or_else(|| {
+                            let out_dir = res.output_dir.unwrap_or_else(|| {
                                 self.config.resolve_output_dir(None).suggested_dir
                             });
                             self.pending_password = Some(PendingPassword {
                                 source_path: res.source_path,
                                 output_dir: out_dir,
+                                output_stem: res.output_stem,
                                 is_spool: res.is_spool,
                                 error_message: None,
                                 password_input: Zeroizing::new(String::new()),
@@ -649,12 +775,13 @@ impl PrintToMdApp {
                             self.set_dock_visible(ctx, true);
                         }
                         JobOutcome::InvalidPassword => {
-                            let out_dir = res.output_path.unwrap_or_else(|| {
+                            let out_dir = res.output_dir.unwrap_or_else(|| {
                                 self.config.resolve_output_dir(None).suggested_dir
                             });
                             self.pending_password = Some(PendingPassword {
                                 source_path: res.source_path,
                                 output_dir: out_dir,
+                                output_stem: res.output_stem,
                                 is_spool: res.is_spool,
                                 error_message: Some(
                                     "Incorrect password. Please try again.".to_string(),
@@ -714,8 +841,8 @@ impl eframe::App for PrintToMdApp {
             self.queue_save_prompt(ctx, path, false);
         }
 
-        // Save Folder Prompt modal (Level 1 + Level 3 with "Remember custom folder").
-        let mut save_action: Option<(PathBuf, PathBuf, bool, bool)> = None;
+        // Save Folder Prompt modal (Level 1 + Level 3 with editable filename + "Remember custom folder").
+        let mut save_action: Option<(PathBuf, PathBuf, String, bool, bool)> = None;
         let mut cancel_save = false;
         if let Some(ref mut prompt) = self.pending_save {
             egui::Window::new("Choose Output Folder")
@@ -723,12 +850,14 @@ impl eframe::App for PrintToMdApp {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
-                    let fname = prompt
-                        .source_path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("document");
-                    ui.label(RichText::new(fname).strong());
+                    ui.horizontal(|ui| {
+                        ui.label("File name:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut prompt.output_stem)
+                                .desired_width(180.0),
+                        );
+                        ui.label(".md");
+                    });
                     ui.label(format!("Suggested ({})", prompt.reason));
                     ui.horizontal(|ui| {
                         ui.monospace(prompt.suggested_dir.display().to_string());
@@ -748,6 +877,7 @@ impl eframe::App for PrintToMdApp {
                             save_action = Some((
                                 prompt.source_path.clone(),
                                 prompt.suggested_dir.clone(),
+                                prompt.output_stem.clone(),
                                 prompt.is_spool,
                                 prompt.remember_folder,
                             ));
@@ -759,14 +889,14 @@ impl eframe::App for PrintToMdApp {
                 });
         }
 
-        if let Some((src, out_dir, is_spool, remember)) = save_action {
+        if let Some((src, out_dir, out_stem, is_spool, remember)) = save_action {
             self.pending_save = None;
             if remember {
                 self.config.remembered_output_dir = Some(out_dir.clone());
                 self.config.prefer_remembered_folder = true;
                 let _ = self.config.save();
             }
-            self.spawn_conversion(src, out_dir, is_spool, None);
+            self.spawn_conversion(src, out_dir, out_stem, is_spool, None);
         } else if cancel_save {
             if let Some(cancelled) = self.pending_save.take() {
                 if cancelled.is_spool {
@@ -778,7 +908,7 @@ impl eframe::App for PrintToMdApp {
         }
 
         // Encrypted PDF Password Prompt modal.
-        let mut pw_submit: Option<(PathBuf, PathBuf, bool, Zeroizing<String>)> = None;
+        let mut pw_submit: Option<(PathBuf, PathBuf, String, bool, Zeroizing<String>)> = None;
         let mut pw_cancel = false;
         if let Some(ref mut pw) = self.pending_password {
             egui::Window::new("Password-Protected PDF")
@@ -786,12 +916,7 @@ impl eframe::App for PrintToMdApp {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
-                    let fname = pw
-                        .source_path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("document.pdf");
-                    ui.label(format!("Enter password for '{fname}':"));
+                    ui.label(format!("Enter password for '{}':", pw.output_stem));
                     if let Some(ref err) = pw.error_message {
                         ui.colored_label(Color32::from_rgb(220, 68, 55), err);
                     }
@@ -814,6 +939,7 @@ impl eframe::App for PrintToMdApp {
                             pw_submit = Some((
                                 pw.source_path.clone(),
                                 pw.output_dir.clone(),
+                                pw.output_stem.clone(),
                                 pw.is_spool,
                                 Zeroizing::new(pw.password_input.as_str().to_string()),
                             ));
@@ -825,9 +951,9 @@ impl eframe::App for PrintToMdApp {
                 });
         }
 
-        if let Some((src, out_dir, is_spool, password)) = pw_submit {
+        if let Some((src, out_dir, out_stem, is_spool, password)) = pw_submit {
             self.pending_password = None;
-            self.spawn_conversion(src, out_dir, is_spool, Some(password));
+            self.spawn_conversion(src, out_dir, out_stem, is_spool, Some(password));
         } else if pw_cancel {
             if let Some(cancelled) = self.pending_password.take() {
                 if cancelled.is_spool {
