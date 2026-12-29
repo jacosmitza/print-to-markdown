@@ -25,6 +25,7 @@ WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\assets\icon.ico
 VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Print to Markdown
@@ -37,6 +38,7 @@ Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignorevers
 Source: "..\scripts\Install-PrintToMarkdown.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\scripts\Uninstall-PrintToMarkdown.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\assets\icon.svg"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "..\assets\icon.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
