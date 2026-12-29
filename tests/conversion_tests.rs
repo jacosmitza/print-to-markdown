@@ -1,5 +1,5 @@
 // Author: Jaco Smit & Google Gemini
-// Date: 2026-12-25
+// Date: 2026-12-29
 // Purpose: Unit and integration tests covering security guards, filename sanitisation,
 //          repeating header/footer stripping, 2-day log pruning, EML/PDF/DOCX conversion,
 //          encrypted PDF rejection, and output folder resolution.
@@ -238,4 +238,90 @@ fn compares_instance_semver_correctly() {
     assert_eq!(compare_versions("v0.1.1", "0.1.0"), VersionRelation::Newer);
     assert_eq!(compare_versions("0.1.0", "0.1.0"), VersionRelation::Same);
     assert_eq!(compare_versions("0.1.0", "0.2.0"), VersionRelation::Older);
+}
+
+#[test]
+fn rejects_encrypted_pdf_without_password() {
+    let dir = temp_test_dir("encrypted");
+    let path = dir.join("locked.pdf");
+
+    let mut doc = Document::load_mem(&build_minimal_pdf(Some("Secret content"))).expect("load ok");
+    let encrypt_id = doc.add_object(dictionary! {
+        "Filter" => "Standard",
+        "V" => 2,
+        "R" => 3,
+        "Length" => 128,
+        "P" => -3904,
+        "O" => Object::String(vec![0u8; 32], lopdf::StringFormat::Literal),
+        "U" => Object::String(vec![0u8; 32], lopdf::StringFormat::Literal),
+    });
+    doc.trailer.set("Encrypt", encrypt_id);
+    doc.trailer.set(
+        "ID",
+        vec![
+            Object::String(vec![1u8; 16], lopdf::StringFormat::Literal),
+            Object::String(vec![1u8; 16], lopdf::StringFormat::Literal),
+        ],
+    );
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("save ok");
+    fs::write(&path, out).expect("write locked pdf");
+
+    let err = convert_file_to_markdown_with_options(&path, &ConversionOptions::default());
+    assert!(
+        matches!(
+            err,
+            Err(ConversionError::PasswordRequired) | Err(ConversionError::InvalidPassword)
+        ),
+        "expected encrypted PDF rejection, got: {err:?}"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rejects_pdf_exceeding_max_pages() {
+    use print_to_markdown::security::{SecurityError, MAX_PAGES};
+
+    let dir = temp_test_dir("maxpages");
+    let path = dir.join("many.pdf");
+
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let mut kids = Vec::with_capacity(MAX_PAGES + 1);
+    for _ in 0..=MAX_PAGES {
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        kids.push(Object::Reference(page_id));
+    }
+    let pages = dictionary! {
+        "Type" => "Pages",
+        "Kids" => kids,
+        "Count" => (MAX_PAGES + 1) as i64,
+    };
+    doc.objects.insert(pages_id, Object::Dictionary(pages));
+    let catalog_id = doc.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+    });
+    doc.trailer.set("Root", catalog_id);
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("save ok");
+    fs::write(&path, out).expect("write many-page pdf");
+
+    let err = convert_file_to_markdown_with_options(&path, &ConversionOptions::default());
+    assert!(
+        matches!(
+            err,
+            Err(ConversionError::Security(
+                SecurityError::TooManyPages { .. }
+            ))
+        ),
+        "expected TooManyPages error, got: {err:?}"
+    );
+    let _ = fs::remove_dir_all(&dir);
 }
