@@ -4,11 +4,11 @@ Local-first Windows utility for converting **PDF, Word (`.docx`), Excel (`.xlsx`
 
 ## Three Operating Levels
 
-1. **Level 1 — Virtual Printer Queue (Signed Inbox Driver)**
-   - Registers a **Print to Markdown** queue using Windows' built-in signed `Microsoft Print To PDF` driver on `PORTPROMPT:` (no custom kernel driver or WHQL attestation required).
-   - Feeds printed PDFs into a restricted spool folder (`%LOCALAPPDATA%\PrintToMarkdown\spool\`) monitored by the watcher.
-   - Performs best-effort detection of the active Office document folder (Word, Excel, PowerPoint) and always prompts for the output folder with a **Remember this custom folder** toggle.
+1. **Level 1 — Virtual Printer Queue (Signed Inbox Driver, Silent Local File Port)**
+   - Registers a **Print to Markdown** queue using Windows' built-in signed `Microsoft Print To PDF` driver on a **silent local file port** (`%LOCALAPPDATA%\PrintToMarkdown\spool\incoming.pdf`) — printing no longer pops a "Save Print Output As PDF" dialog!
+   - The tray watcher claims each finished job, wakes the floating dock, performs best-effort detection of the active Office document folder (Word, Excel, PowerPoint), and prompts only for where to save the final **`.md`** file (with a **Remember this custom folder** toggle).
    - Failed, corrupt, cancelled, or oversized files are quarantined cleanly into `spool\failed\`.
+   - Also adds a Windows Explorer **Send to → Print to Markdown** shortcut for zero-reprint direct conversion of existing files.
 
 2. **Level 2 — Chromium Browser Extension (Recommended MV3 Companions)**
    - Rather than maintaining a custom DOM-to-Markdown extension from scratch, use one of these established Manifest V3 extensions in Edge, Chrome, Brave, or Vivaldi:
