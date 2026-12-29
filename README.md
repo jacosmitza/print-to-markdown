@@ -24,15 +24,16 @@ Local-first Windows utility for converting **PDF, Word (`.docx`), Excel (`.xlsx`
 
 ## Chosen Crates & Licences
 
-| Purpose | Crate | Version | Licence |
+| Purpose | Crate | Locked Version | Licence |
 | --- | --- | --- | --- |
-| PDF-to-Markdown (pure Rust, bounded) | `yolowpdf` | `0.1` | MIT |
-| In-memory encrypted PDF decryption | `lopdf` | `0.35` | MIT |
-| Office OpenXML ZIP & XML parsing | `zip`, `quick-xml` | `2`, `0.37` | MIT |
-| Excel (`.xlsx`/`.xlsm`) parsing | `calamine` | `0.26` | MIT |
-| Email (`.eml`) parsing | `mail-parser` | `0.9` | Apache-2.0 OR MIT |
-| Tray icon & floating dock UI | `eframe`, `tray-icon`, `rfd` | `0.31`, `0.19`, `0.15` | MIT OR Apache-2.0 |
-| Spool watcher | `notify` | `7` | CC0-1.0 |
+| PDF-to-Markdown (pure Rust, bounded) | `yolowpdf` | `0.1.2` | MIT |
+| In-memory encrypted PDF decryption | `lopdf` | `0.35.0` | MIT |
+| Office OpenXML ZIP & XML parsing | `zip`, `quick-xml` | `2.2.3`, `0.37.5` | MIT |
+| Excel (`.xlsx`/`.xlsm`) parsing | `calamine` | `0.26.1` | MIT |
+| Email (`.eml`) parsing | `mail-parser` | `0.9.4` | Apache-2.0 OR MIT |
+| Tray icon & floating dock UI | `eframe`, `tray-icon`, `rfd` | `0.31.1`, `0.19.3`, `0.15.4` | MIT OR Apache-2.0 |
+| Spool watcher | `notify` | `7.0.0` | CC0-1.0 |
+| Offline Windows 10/11 OCR | `windows` | `0.58.0` | MIT OR Apache-2.0 |
 
 ## CLI Usage
 
@@ -97,7 +98,7 @@ cargo build --release
 - Built as a native Rust binary (no `--onefile` self-extracting packer and no UPX compression).
 - `build.rs` embeds PE version metadata (`CompanyName`, `ProductName`, `FileDescription`, `FileVersion`).
 - Use `packaging\print-to-markdown.iss` with Inno Setup to produce a standard installer.
-- Sign both the application binary, PowerShell scripts, and final installer with SHA-256 and an RFC 3161 timestamp server:
+- Sign the application binary, PowerShell scripts, and final installer with an **RSA (`<= 4096-bit`)** publisher certificate (avoid ECC/ECDSA for Windows Defender Application Control / App Control compatibility) and SHA-256 with an RFC 3161 counter-signature over **`http://timestamp.digicert.com`** (avoid `https://` timestamp URLs, which can silently omit timestamps on Windows 11 24H2 SDK `10.0.26100.0` / PowerShell Issue #25130):
 
 ```powershell
 signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a "target\release\print-to-markdown.exe"
@@ -112,6 +113,15 @@ signtool.exe verify /pa /v "packaging\Output\PrintToMarkdown-Setup-0.2.0.exe"
 
 - In managed corporate environments, whitelist by **code-signing certificate thumbprint/subject**, not file hash.
 - Submit signed release binaries to Microsoft Security Intelligence if flagged as a new publisher false positive.
+
+## Android Companion App (`.apk`)
+
+An offline-first Android companion app lives under `android/` (`minSdk 26`, `targetSdk 35`, intentionally requesting **no `INTERNET` permission**):
+
+- Accepts files from the Android **Share Sheet**, **Open With**, or in-app document picker (`.pdf`, `.docx`, `.xlsx`/`.xlsm`, `.pptx`, `.eml`, and images via on-device ML Kit OCR).
+- Prompts with a masked dialog for password-protected PDFs.
+- Saves `.md` output to `Downloads/PrintToMarkdown` or a remembered custom folder via Android's Storage Access Framework.
+- Built automatically on GitHub Actions (`.github/workflows/build-android.yml`) — download the `print-to-markdown-android-apk` artifact from the **Actions** tab (or from Releases once attached).
 
 ## Code signing policy
 
