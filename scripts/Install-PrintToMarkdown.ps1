@@ -103,19 +103,29 @@ try {
         throw "Required signed inbox driver '$driverName' is not installed. Enable 'Microsoft Print to PDF' in Windows Features first."
     }
 
-    $portName = 'PORTPROMPT:'
+    # Use a silent Windows Local File Port inside the restricted spool folder so
+    # printing does NOT prompt "Save Print Output As PDF". The signed inbox
+    # 'Microsoft Print To PDF' driver writes directly here, and the tray watcher
+    # moves each job out immediately, converts it to .md, and prompts for the .md folder.
+    $portName = Join-Path $SpoolDir 'incoming.pdf'
     if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) {
         Add-PrinterPort -Name $portName
-        Write-Log -Level 'INFO' -Message "Created printer port $portName"
+        Write-Log -Level 'INFO' -Message "Created silent local file port: $portName"
     }
 
     $existingPrinter = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
     if ($existingPrinter) {
-        Write-Log -Level 'INFO' -Message "Printer queue '$PrinterName' already exists. No duplicate created."
+        if ($existingPrinter.PortName -ne $portName) {
+            Set-Printer -Name $PrinterName -PortName $portName -Comment 'Prints silently to the Print to Markdown spool watcher (outputs .md).'
+            Write-Log -Level 'INFO' -Message "Updated printer queue '$PrinterName' from port '$($existingPrinter.PortName)' to silent file port '$portName'."
+        }
+        else {
+            Write-Log -Level 'INFO' -Message "Printer queue '$PrinterName' already configured on silent file port '$portName'."
+        }
     }
     else {
-        Add-Printer -Name $PrinterName -DriverName $driverName -PortName $portName -Comment 'Save printed PDF into the Print to Markdown spool folder.'
-        Write-Log -Level 'INFO' -Message "Created printer queue '$PrinterName' using signed driver '$driverName'."
+        Add-Printer -Name $PrinterName -DriverName $driverName -PortName $portName -Comment 'Prints silently to the Print to Markdown spool watcher (outputs .md).'
+        Write-Log -Level 'INFO' -Message "Created printer queue '$PrinterName' using signed driver '$driverName' on silent file port '$portName'."
     }
 
     Write-Log -Level 'INFO' -Message "Setup complete. Print to '$PrinterName' and save PDFs into: $SpoolDir"
@@ -133,6 +143,7 @@ try {
             $wsh = New-Object -ComObject WScript.Shell
             $shortcut = $wsh.CreateShortcut($shortcutPath)
             $shortcut.TargetPath = $appExe
+            $shortcut.IconLocation = "$appExe,0"
             $shortcut.WorkingDirectory = Split-Path -Parent $appExe
             $shortcut.Description = 'Convert file directly to Markdown (no re-printing)'
             $shortcut.Save()

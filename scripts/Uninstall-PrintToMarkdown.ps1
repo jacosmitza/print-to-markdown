@@ -42,8 +42,14 @@ try {
 
     $printer = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
     if ($printer) {
+        $oldPort = $printer.PortName
         Remove-Printer -Name $PrinterName
         Write-Log -Level 'INFO' -Message "Removed printer queue '$PrinterName'."
+        $localFilePort = Join-Path (Join-Path $BaseDataDir 'spool') 'incoming.pdf'
+        if ($oldPort -eq $localFilePort -and (Get-PrinterPort -Name $oldPort -ErrorAction SilentlyContinue)) {
+            Remove-PrinterPort -Name $oldPort -ErrorAction SilentlyContinue
+            Write-Log -Level 'INFO' -Message "Removed silent local file port '$oldPort'."
+        }
     }
     else {
         Write-Log -Level 'INFO' -Message "Printer queue '$PrinterName' was not present."
