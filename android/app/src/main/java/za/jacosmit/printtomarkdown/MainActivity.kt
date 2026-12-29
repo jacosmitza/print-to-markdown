@@ -136,8 +136,17 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(scroll)
 
+        val donateLink = android.text.SpannableString("Local-only processing · No internet permission · Assisted with Google Gemini · Donate")
+        val donateStart = donateLink.indexOf("Donate")
+        donateLink.setSpan(
+            android.text.style.URLSpan("https://ko-fi.com/mrdiealotza"),
+            donateStart,
+            donateLink.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
         root.addView(TextView(this).apply {
-            text = "Local-only processing · No internet permission · Assisted with Google Gemini · ko-fi.com/mrdiealotza"
+            text = donateLink
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
             textSize = 10f
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 0)
