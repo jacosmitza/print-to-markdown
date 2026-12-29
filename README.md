@@ -28,8 +28,8 @@ Local-first Windows utility for converting **PDF, Word (`.docx`), Excel (`.xlsx`
 | --- | --- | --- | --- |
 | PDF-to-Markdown (pure Rust, bounded) | `yolowpdf` | `0.1.2` | MIT |
 | In-memory encrypted PDF decryption | `lopdf` | `0.35.0` | MIT |
-| Office OpenXML ZIP & XML parsing | `zip`, `quick-xml` | `2.2.3`, `0.37.5` | MIT |
-| Excel (`.xlsx`/`.xlsm`) parsing | `calamine` | `0.26.1` | MIT |
+| Office OpenXML ZIP & XML parsing | `zip`, `quick-xml` | `2.6.1`, `0.37.5` | MIT |
+| Excel (`.xlsx`/`.xlsm`) parsing | `calamine` | `0.28.0` | MIT |
 | Email (`.eml`) parsing | `mail-parser` | `0.9.4` | Apache-2.0 OR MIT |
 | Tray icon & floating dock UI | `eframe`, `tray-icon`, `rfd` | `0.31.1`, `0.19.3`, `0.15.4` | MIT OR Apache-2.0 |
 | Spool watcher | `notify` | `7.0.0` | CC0-1.0 |
