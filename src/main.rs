@@ -42,6 +42,12 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         other => {
+            // Support Windows Explorer "Send to -> Print to Markdown" where file paths
+            // are passed directly as command-line arguments.
+            let candidate = Path::new(other);
+            if candidate.is_file() {
+                return run_convert_cli(&args);
+            }
             eprintln!("Unknown command: {other}\n");
             print_usage();
             ExitCode::FAILURE

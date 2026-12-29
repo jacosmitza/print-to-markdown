@@ -73,6 +73,8 @@ struct PendingPassword {
     is_spool: bool,
     error_message: Option<String>,
     password_input: Zeroizing<String>,
+    show_password: bool,
+    focus_requested: bool,
 }
 
 struct PendingSavePrompt {
@@ -223,8 +225,12 @@ fn build_system_tray(tx: Sender<UiMessage>) -> TrayHolder {
                 } else if event.id == ext_printer_id {
                     let _ = tx.send(UiMessage::OpenExtensionPrinter);
                 } else if event.id == quit_id {
+                    log_event(LogLevel::Info, "tray", "Exiting via tray menu");
+                    if let Some(lock_path) = instance_lock_path() {
+                        clear_own_instance_record(&lock_path);
+                    }
                     let _ = tx.send(UiMessage::QuitApp);
-                    break;
+                    std::process::exit(0);
                 }
             }
             if let Ok(TrayIconEvent::DoubleClick {
@@ -637,6 +643,8 @@ impl PrintToMdApp {
                                 is_spool: res.is_spool,
                                 error_message: None,
                                 password_input: Zeroizing::new(String::new()),
+                                show_password: false,
+                                focus_requested: false,
                             });
                             self.set_dock_visible(ctx, true);
                         }
@@ -652,6 +660,8 @@ impl PrintToMdApp {
                                     "Incorrect password. Please try again.".to_string(),
                                 ),
                                 password_input: Zeroizing::new(String::new()),
+                                show_password: false,
+                                focus_requested: false,
                             });
                             self.set_dock_visible(ctx, true);
                         }
@@ -785,9 +795,20 @@ impl eframe::App for PrintToMdApp {
                     if let Some(ref err) = pw.error_message {
                         ui.colored_label(Color32::from_rgb(220, 68, 55), err);
                     }
-                    let resp =
-                        ui.add(egui::TextEdit::singleline(&mut *pw.password_input).password(true));
-                    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let resp = ui.add(
+                        egui::TextEdit::singleline(&mut *pw.password_input)
+                            .password(!pw.show_password)
+                            .hint_text("Enter password...")
+                            .desired_width(260.0),
+                    );
+                    if !pw.focus_requested {
+                        resp.request_focus();
+                        pw.focus_requested = true;
+                    }
+                    ui.checkbox(&mut pw.show_password, "Show password");
+                    let enter = resp.lost_focus()
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        && !pw.password_input.is_empty();
                     ui.horizontal(|ui| {
                         if ui.button("Unlock & Convert").clicked() || enter {
                             pw_submit = Some((
