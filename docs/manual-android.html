@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+<meta charset="UTF-8">
+<title>Print to Markdown — Android User Manual (v0.4.0)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 14mm 15mm 14mm;
+    @bottom-left {
+      content: "Print to Markdown for Android — User Manual (v0.4.0)";
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  }
+  @page :first {
+    margin-top: 12mm;
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 9.1pt;
+    line-height: 1.42;
+    color: #1e293b;
+    margin: 0;
+  }
+  .cover {
+    background: linear-gradient(135deg, #0f172a 0%, #0e7490 100%);
+    color: #f8fafc;
+    border-radius: 12px;
+    padding: 24px 26px 20px;
+    margin-bottom: 14px;
+  }
+  .cover-top {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .cover h1 {
+    font-size: 26pt;
+    line-height: 1.12;
+    margin: 0;
+    letter-spacing: -0.4px;
+  }
+  .cover .subtitle {
+    font-size: 12.5pt;
+    color: #bae6fd;
+    margin: 6px 0 0;
+    font-weight: 400;
+  }
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .badge {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(186, 230, 253, 0.35);
+    border-radius: 999px;
+    padding: 3px 11px;
+    font-size: 8.5pt;
+    color: #f0f9ff;
+    font-weight: 600;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 12px 0 14px;
+  }
+  .meta-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #0e7490;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .meta-card .label {
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #64748b;
+    font-weight: 700;
+  }
+  .meta-card .val {
+    font-size: 9.5pt;
+    font-weight: 600;
+    color: #0f172a;
+    margin-top: 2px;
+  }
+  h2 {
+    font-size: 14pt;
+    color: #0e7490;
+    border-bottom: 2px solid #cbd5e1;
+    padding-bottom: 4px;
+    margin: 15px 0 7px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  h3 {
+    font-size: 11pt;
+    color: #0f172a;
+    margin: 14px 0 6px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 4px 0 10px; padding-left: 20px; }
+  li { margin-bottom: 3px; }
+  code {
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 8.6pt;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 3px;
+    padding: 1px 4px;
+    color: #0f172a;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 12px;
+    font-size: 9pt;
+    break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 9px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #0e7490;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  tr:nth-child(even) td { background: #f8fafc; }
+  .callout {
+    background: #ecfeff;
+    border-left: 4px solid #0e7490;
+    border-radius: 0 6px 6px 0;
+    padding: 9px 12px;
+    margin: 10px 0 12px;
+    break-inside: avoid;
+  }
+  .callout.warn {
+    background: #fffbeb;
+    border-left-color: #d97706;
+  }
+  .toc {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin: 10px 0 14px;
+    break-inside: avoid;
+  }
+  .toc-title {
+    font-size: 10pt;
+    font-weight: 700;
+    color: #0e7490;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .toc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 18px;
+    font-size: 9.2pt;
+  }
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 10px 0 14px;
+    break-inside: avoid;
+  }
+  .step-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #ffffff;
+  }
+  .step-num {
+    display: inline-block;
+    background: #0e7490;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 8.5pt;
+    border-radius: 999px;
+    padding: 1px 8px;
+    margin-bottom: 5px;
+  }
+  .cover code {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(186, 230, 253, 0.35);
+    color: #f8fafc;
+  }
+  .page-break { page-break-before: always; break-before: page; }
+  .footer-note {
+    margin-top: 18px;
+    padding-top: 8px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 8.3pt;
+    color: #475569;
+  }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="cover-top">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="66" height="66" aria-label=".md logo">
+      <rect x="4" y="4" width="120" height="120" rx="22" fill="#0e7490" stroke="#e2e8f0" stroke-width="5"/>
+      <rect x="14" y="14" width="100" height="100" rx="14" fill="none" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.45"/>
+      <text x="64" y="80" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="48" font-weight="800" fill="#f8fafc" letter-spacing="-2">.md</text>
+    </svg>
+    <div>
+      <h1>Print to Markdown</h1>
+      <div class="subtitle">Android Companion App — User Manual</div>
+    </div>
+  </div>
+  <p style="margin:0;color:#e0f2fe;font-size:10pt;">
+    Convert PDF, Word, Excel, PowerPoint, Email, and image files into clean Markdown directly on your Android phone — completely offline, with no <code>INTERNET</code> permission.
+  </p>
+  <div class="badge-row">
+    <span class="badge">Version 0.4.0 (Code 7)</span>
+    <span class="badge">Android 8.0+ (API 26–35)</span>
+    <span class="badge">No Internet Permission</span>
+    <span class="badge">MIT Licence</span>
+  </div>
+</div>
+
+<div class="meta-grid">
+  <div class="meta-card">
+    <div class="label">Package ID</div>
+    <div class="val"><code>za.jacosmit.printtomarkdown</code></div>
+  </div>
+  <div class="meta-card">
+    <div class="label">Default Output Folder</div>
+    <div class="val"><code>Downloads/PrintToMarkdown</code></div>
+  </div>
+  <div class="meta-card">
+    <div class="label">Author &amp; Date</div>
+    <div class="val">Jaco Smit · 29 Dec 2026</div>
+  </div>
+</div>
+
+<div class="toc">
+  <div class="toc-title">Contents</div>
+  <div class="toc-grid">
+    <div>1. Overview &amp; Requirements</div>
+    <div>5. Choosing an Output Folder</div>
+    <div>2. Installing the APK</div>
+    <div>6. Password-Protected PDFs</div>
+    <div>3. Supported Formats</div>
+    <div>7. Privacy, Permissions &amp; Logs</div>
+    <div>4. Three Ways to Convert Files</div>
+    <div>8. Troubleshooting &amp; Support</div>
+  </div>
+</div>
+
+<h2>1. Overview &amp; Requirements</h2>
+<p><strong>Print to Markdown for Android</strong> is an offline-first companion app that converts documents and photos into Markdown (<code>.md</code>) right on your device. Every conversion happens locally using bundled PDF, Office, Email, and on-device OCR libraries.</p>
+<ul>
+  <li><strong>Minimum Android version:</strong> Android 8.0 Oreo (API 26)</li>
+  <li><strong>Target Android version:</strong> Android 15 (API 35)</li>
+  <li><strong>Network access:</strong> Intentionally requests <strong>no <code>INTERNET</code> permission</strong></li>
+  <li><strong>Cloud backup:</strong> Disabled (<code>android:allowBackup="false"</code>) so sensitive documents stay on your phone</li>
+</ul>
+
+<h2>2. Installing the APK</h2>
+<p>Until the app is published on Google Play, install the APK directly from GitHub Actions or GitHub Releases:</p>
+<ol>
+  <li>Open <code>github.com/jacosmitza/print-to-markdown</code> on your phone or PC.</li>
+  <li>Go to the <strong>Actions</strong> tab, open the latest successful <strong>Build Android APK</strong> workflow run, and download the <code>print-to-markdown-android-apk</code> artifact (a <code>.zip</code> file).</li>
+  <li>Extract the <code>.apk</code> file from the archive onto your Android phone.</li>
+  <li>Tap the <code>.apk</code> file in your file manager. If prompted, allow <strong>Install unknown apps</strong> for that browser or file manager.</li>
+  <li>Tap <strong>Install</strong>, then open <strong>Print to Markdown</strong> (look for the teal <code>.md</code> launcher icon).</li>
+</ol>
+
+<div class="callout warn">
+  <strong>Security Tip:</strong> Only download APKs from the official <code>jacosmitza/print-to-markdown</code> GitHub repository. Because the app has zero internet permission, Android itself guarantees it cannot transmit your files over the network.
+</div>
+
+<h2>3. Supported Formats</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Format</th>
+      <th>Extensions</th>
+      <th>Local Engine</th>
+      <th>Output Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>PDF Documents</td>
+      <td><code>.pdf</code></td>
+      <td><code>PdfBox-Android</code></td>
+      <td>Extracts text page-by-page; prompts for passwords on encrypted PDFs; warns if a PDF is scanned/image-only.</td>
+    </tr>
+    <tr>
+      <td>Word</td>
+      <td><code>.docx</code></td>
+      <td>Built-in XML parser</td>
+      <td>Converts document paragraphs and structure into Markdown.</td>
+    </tr>
+    <tr>
+      <td>Excel</td>
+      <td><code>.xlsx</code></td>
+      <td>Built-in XML parser</td>
+      <td>Converts spreadsheet rows and sheets into readable tables.</td>
+    </tr>
+    <tr>
+      <td>PowerPoint</td>
+      <td><code>.pptx</code></td>
+      <td>Built-in XML parser</td>
+      <td>Extracts slide text in slide order.</td>
+    </tr>
+    <tr>
+      <td>Email</td>
+      <td><code>.eml</code></td>
+      <td>Built-in parser</td>
+      <td>Includes email headers and body content.</td>
+    </tr>
+    <tr>
+      <td>Images (OCR)</td>
+      <td><code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>, etc.</td>
+      <td>Bundled ML Kit OCR</td>
+      <td>Runs 100% on-device with no internet download required.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Three Ways to Convert Files</h2>
+<div class="steps">
+  <div class="step-box">
+    <div class="step-num">Method 1</div>
+    <strong>Share Sheet</strong><br>
+    From WhatsApp, Gmail, Files, or any app, tap <strong>Share → Print to Markdown</strong>. Works with both single and multiple files.
+  </div>
+  <div class="step-box">
+    <div class="step-num">Method 2</div>
+    <strong>Open With</strong><br>
+    Tap a PDF, Office file, EML, or image in your file manager and select <strong>Print to Markdown</strong> to convert immediately.
+  </div>
+  <div class="step-box">
+    <div class="step-num">Method 3</div>
+    <strong>In-App Picker</strong><br>
+    Open the app and tap <strong>Pick File to Convert</strong> to browse local storage or cloud-synced document providers.
+  </div>
+</div>
+
+<div class="callout">
+  <strong>Original Filename Preservation:</strong> Converted files keep the original file name and change only the extension to <code>.md</code> (for example, sharing <code>Statement_Dec.pdf</code> saves <code>Statement_Dec.md</code>). Filenames are automatically sanitised to prevent invalid characters.
+</div>
+
+<h3>Sharing Multiple Files Together</h3>
+<p>Print to Markdown supports Android's <code>ACTION_SEND_MULTIPLE</code> intent (including <code>clipData</code> URIs used by several messaging and file-manager apps). Select multiple files, tap <strong>Share</strong>, and choose <strong>Print to Markdown</strong>; each file is processed and logged in the <strong>Status &amp; Errors</strong> list.</p>
+
+<h2>5. Choosing an Output Folder</h2>
+<p>The line below the folder buttons always shows where converted <code>.md</code> files are saved:</p>
+<table>
+  <thead>
+    <tr>
+      <th>Button / Setting</th>
+      <th>Behaviour</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Default (<code>Downloads/PrintToMarkdown</code>)</strong></td>
+      <td>Automatically creates and saves output files inside your phone's public <strong>Downloads/PrintToMarkdown</strong> folder using Android MediaStore.</td>
+    </tr>
+    <tr>
+      <td><strong>Remember Custom Folder</strong></td>
+      <td>Opens Android's folder picker (Storage Access Framework) and persists read/write permission for the folder you choose — ideal for Obsidian vaults or synced folders.</td>
+    </tr>
+    <tr>
+      <td><strong>Use Downloads</strong></td>
+      <td>Clears the remembered custom folder and resets output back to <code>Downloads/PrintToMarkdown</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 class="page-break">6. Password-Protected PDFs</h2>
+<p>When you pick or share an encrypted PDF:</p>
+<ol>
+  <li>A <strong>Password-Protected PDF</strong> dialog opens with a masked password field showing the document name.</li>
+  <li>Type the password and tap <strong>Unlock &amp; Convert</strong>.</li>
+  <li>If the password is incorrect, the dialog re-opens titled <strong>Incorrect Password — Try Again</strong> so you can re-enter it.</li>
+  <li>Tap <strong>Cancel</strong> to abort conversion of that PDF cleanly.</li>
+</ol>
+<p>Passwords are used only in memory during conversion and are never stored or logged.</p>
+
+<h2>7. Privacy, Permissions &amp; Logs</h2>
+<ul>
+  <li><strong>Zero network permissions:</strong> The app manifest intentionally omits <code>android.permission.INTERNET</code>.</li>
+  <li><strong>No backup leakage:</strong> <code>android:allowBackup="false"</code> prevents automatic cloud backup of app preferences or temporary data.</li>
+  <li><strong>On-device OCR:</strong> Google ML Kit text recognition is bundled inside the APK so image OCR works in flight mode.</li>
+  <li><strong>Status &amp; Errors panel:</strong> Displays the most recent 25 conversion outcomes with filename, page count, elapsed milliseconds, and save location (plus scanned-page warnings when no selectable text is found).</li>
+  <li><strong>Local logs:</strong> Operational logs are stored inside the app's private storage with automatic retention pruning. Document content and PDF passwords are never logged.</li>
+</ul>
+
+<h2>8. Troubleshooting &amp; Support</h2>
+<table>
+  <thead>
+    <tr><th>Issue</th><th>What to Try</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>"Could not create file in Downloads" or custom folder fails</td>
+      <td>If you moved or deleted a remembered custom folder, tap <strong>Use Downloads</strong> or re-select it with <strong>Remember Custom Folder</strong>.</td>
+    </tr>
+    <tr>
+      <td>Output says <code>(no readable text / scanned)</code></td>
+      <td>The PDF contains scanned images instead of embedded text. Share a screenshot or photo of the page to run on-device OCR.</td>
+    </tr>
+    <tr>
+      <td>App does not appear in Share Sheet for a specific file type</td>
+      <td>Ensure you have installed <code>v0.4.0</code> (or later), which accepts <code>*/*</code> shares via both <code>ACTION_SEND</code> and <code>ACTION_SEND_MULTIPLE</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Source &amp; Builds:</strong> <code>https://github.com/jacosmitza/print-to-markdown</code> (MIT Licence)</li>
+  <li><strong>Commercial Use &amp; Support:</strong> Print to Markdown is free under the MIT Licence. If you use it commercially or in a business environment, please consider supporting ongoing development via our <a href="https://ko-fi.com/mrdiealotza" style="color:#0e7490;font-weight:600;">Donate</a> page (<code>https://ko-fi.com/mrdiealotza</code>).</li>
+</ul>
+
+<div class="footer-note">
+  <strong>Privacy Notice:</strong> All document conversion, password decryption, OCR, and file saving occur strictly on your Android device. No files, text, or passwords are ever uploaded or transmitted.
+</div>
+
+</body>
+</html>

@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+<meta charset="UTF-8">
+<title>Print to Markdown — Windows User Manual (v0.4.0)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 11.5mm 12.5mm 12.5mm 12.5mm;
+    @bottom-left {
+      content: "Print to Markdown for Windows — User Manual (v0.4.0)";
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  }
+  @page :first {
+    margin-top: 12mm;
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 8.6pt;
+    line-height: 1.35;
+    color: #1e293b;
+    margin: 0;
+  }
+  .cover {
+    background: linear-gradient(135deg, #0f172a 0%, #0e7490 100%);
+    color: #f8fafc;
+    border-radius: 12px;
+    padding: 24px 26px 20px;
+    margin-bottom: 14px;
+  }
+  .cover-top {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .cover h1 {
+    font-size: 26pt;
+    line-height: 1.12;
+    margin: 0;
+    letter-spacing: -0.4px;
+  }
+  .cover .subtitle {
+    font-size: 12.5pt;
+    color: #bae6fd;
+    margin: 6px 0 0;
+    font-weight: 400;
+  }
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .badge {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(186, 230, 253, 0.35);
+    border-radius: 999px;
+    padding: 3px 11px;
+    font-size: 8.5pt;
+    color: #f0f9ff;
+    font-weight: 600;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 12px 0 14px;
+  }
+  .meta-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #0e7490;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .meta-card .label {
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #64748b;
+    font-weight: 700;
+  }
+  .meta-card .val {
+    font-size: 9.5pt;
+    font-weight: 600;
+    color: #0f172a;
+    margin-top: 2px;
+  }
+  h2 {
+    font-size: 14pt;
+    color: #0e7490;
+    border-bottom: 2px solid #cbd5e1;
+    padding-bottom: 4px;
+    margin: 12px 0 6px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  h3 {
+    font-size: 11pt;
+    color: #0f172a;
+    margin: 14px 0 6px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 4px 0 10px; padding-left: 20px; }
+  li { margin-bottom: 3px; }
+  code {
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 8.6pt;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 3px;
+    padding: 1px 4px;
+    color: #0f172a;
+  }
+  pre {
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 8.4pt;
+    line-height: 1.42;
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 6px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    margin: 6px 0 12px;
+    break-inside: avoid;
+  }
+  pre code {
+    background: transparent;
+    border: none;
+    color: inherit;
+    padding: 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 12px;
+    font-size: 9pt;
+    break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 4.5px 7.5px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #0e7490;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  tr:nth-child(even) td { background: #f8fafc; }
+  .callout {
+    background: #ecfeff;
+    border-left: 4px solid #0e7490;
+    border-radius: 0 6px 6px 0;
+    padding: 9px 12px;
+    margin: 10px 0 12px;
+    break-inside: avoid;
+  }
+  .callout.warn {
+    background: #fffbeb;
+    border-left-color: #d97706;
+  }
+  .callout strong { color: #0f172a; }
+  .toc {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin: 10px 0 14px;
+    break-inside: avoid;
+  }
+  .toc-title {
+    font-size: 10pt;
+    font-weight: 700;
+    color: #0e7490;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .toc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 18px;
+    font-size: 9.2pt;
+  }
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 10px 0 14px;
+    break-inside: avoid;
+  }
+  .step-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #ffffff;
+  }
+  .step-num {
+    display: inline-block;
+    background: #0e7490;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 8.5pt;
+    border-radius: 999px;
+    padding: 1px 8px;
+    margin-bottom: 5px;
+  }
+  .cover code {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(186, 230, 253, 0.35);
+    color: #f8fafc;
+  }
+  .page-break { page-break-before: always; break-before: page; }
+  .footer-note {
+    margin-top: 18px;
+    padding-top: 8px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 8.3pt;
+    color: #475569;
+  }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="cover-top">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="66" height="66" aria-label=".md logo">
+      <rect x="4" y="4" width="120" height="120" rx="22" fill="#0e7490" stroke="#e2e8f0" stroke-width="5"/>
+      <rect x="14" y="14" width="100" height="100" rx="14" fill="none" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.45"/>
+      <text x="64" y="80" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="48" font-weight="800" fill="#f8fafc" letter-spacing="-2">.md</text>
+    </svg>
+    <div>
+      <h1>Print to Markdown</h1>
+      <div class="subtitle">Windows Desktop Utility — User Manual</div>
+    </div>
+  </div>
+  <p style="margin:0;color:#e0f2fe;font-size:10pt;">
+    Convert PDF, Word, Excel, PowerPoint, Email, and image files into clean GitHub-Flavoured Markdown (GFM) completely locally on Windows — with zero cloud uploads, zero listening ports, and zero telemetry.
+  </p>
+  <div class="badge-row">
+    <span class="badge">Version 0.4.0</span>
+    <span class="badge">Windows 10 / 11 (x64)</span>
+    <span class="badge">Local-First &amp; Offline</span>
+    <span class="badge">MIT Licence</span>
+  </div>
+</div>
+
+<div class="meta-grid">
+  <div class="meta-card">
+    <div class="label">Application</div>
+    <div class="val">Print to Markdown</div>
+  </div>
+  <div class="meta-card">
+    <div class="label">Executable &amp; Task Name</div>
+    <div class="val"><code>print-to-markdown.exe</code></div>
+  </div>
+  <div class="meta-card">
+    <div class="label">Author &amp; Date</div>
+    <div class="val">Jaco Smit · 29 Dec 2026</div>
+  </div>
+</div>
+
+<div class="toc">
+  <div class="toc-title">Contents</div>
+  <div class="toc-grid">
+    <div>1. Overview &amp; Supported Formats</div>
+    <div>6. Password-Protected PDFs &amp; Batch Queue</div>
+    <div>2. Installation &amp; Virtual Printer Setup</div>
+    <div>7. Command-Line Usage (CLI)</div>
+    <div>3. Level 1 — Virtual Printer &amp; Send To</div>
+    <div>8. Security, Privacy &amp; Local Logs</div>
+    <div>4. Level 2 — Chromium Browser Extensions</div>
+    <div>9. Troubleshooting &amp; Uninstallation</div>
+    <div>5. Level 3 — Tray App &amp; Floating Dock</div>
+    <div>10. Code Signing &amp; Support</div>
+  </div>
+</div>
+
+<h2>1. Overview &amp; Supported Formats</h2>
+<p><strong>Print to Markdown</strong> converts everyday office documents, emails, PDFs, and images into structured GitHub-Flavoured Markdown (<code>.md</code>) with optional YAML front matter (<code>title</code>, <code>source</code>, <code>generated_utc</code>, and <code>pages</code>). All processing runs locally on your computer with built-in Rust parsers and Windows 10/11 OCR.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Category</th>
+      <th>Extensions</th>
+      <th>Conversion Engine</th>
+      <th>Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>PDF Documents</td>
+      <td><code>.pdf</code></td>
+      <td><code>yolowpdf</code> + <code>lopdf</code></td>
+      <td>Strips repeating headers/footers; flags scanned/image-only pages; decrypts password-protected PDFs in memory.</td>
+    </tr>
+    <tr>
+      <td>Word</td>
+      <td><code>.docx</code></td>
+      <td>Pure-Rust OpenXML</td>
+      <td>Extracts headings, paragraphs, lists, and tables.</td>
+    </tr>
+    <tr>
+      <td>Excel</td>
+      <td><code>.xlsx</code>, <code>.xlsm</code></td>
+      <td><code>calamine</code></td>
+      <td>Converts each worksheet into a Markdown table.</td>
+    </tr>
+    <tr>
+      <td>PowerPoint</td>
+      <td><code>.pptx</code></td>
+      <td>Pure-Rust OpenXML</td>
+      <td>Extracts slide text in order with slide headings.</td>
+    </tr>
+    <tr>
+      <td>Email</td>
+      <td><code>.eml</code></td>
+      <td><code>mail-parser</code></td>
+      <td>Formats headers (From, To, Subject, Date) and message body.</td>
+    </tr>
+    <tr>
+      <td>Images (OCR)</td>
+      <td><code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.bmp</code>, <code>.tif</code>, <code>.tiff</code>, <code>.webp</code>, <code>.gif</code></td>
+      <td>Built-in Windows OCR</td>
+      <td>Uses the offline Windows 10/11 <code>Windows.Media.Ocr</code> engine with no extra model downloads.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>Original Filename Preservation:</strong> Whenever you convert a file — or print from Word, Excel, PowerPoint, Acrobat, or browsers — Print to Markdown extracts the original document name and keeps it, changing only the extension to <code>.md</code> (for example, <code>Invoice_2026.pdf</code> → <code>Invoice_2026.md</code>).
+</div>
+
+<h2>2. Installation &amp; Virtual Printer Setup</h2>
+<p>You can run <strong>Print to Markdown</strong> either from the Inno Setup installer or directly from the standalone native executable (<code>print-to-markdown.exe</code>).</p>
+
+<h3>Option A: Using the Installer (Recommended)</h3>
+<ol>
+  <li>Run <code>PrintToMarkdown-Setup-0.4.0.exe</code>. If an older instance is sleeping in the notification tray, the installer automatically closes it before updating files.</li>
+  <li>Follow the wizard prompts. Choose whether to install the optional <strong>Print to Markdown</strong> virtual printer queue during setup.</li>
+  <li>Launch <strong>Print to Markdown</strong> from the Start Menu. It starts quietly in the Windows notification tray (look for the teal <code>.md</code> icon).</li>
+</ol>
+
+<h3>Option B: Manual Virtual Printer Queue Installation</h3>
+<p>To register or refresh the Level 1 virtual printer later, either right-click the tray icon and choose <strong>Install Print to MD Printer</strong> (which prompts for Administrator elevation), or run PowerShell <strong>as Administrator</strong>:</p>
+<pre><code>.\scripts\Install-PrintToMarkdown.ps1</code></pre>
+<p>The installer script performs three tasks with restrictive NTFS permissions (current user, <code>SYSTEM</code>, and <code>Administrators</code> only):</p>
+<ul>
+  <li>Creates the local spool directory <code>%LOCALAPPDATA%\PrintToMarkdown\spool\</code> and its <code>failed\</code> quarantine subfolder.</li>
+  <li>Registers the <strong>Print to Markdown</strong> printer queue using Windows' signed inbox <code>Microsoft Print To PDF</code> driver bound to a silent local file port (<code>%LOCALAPPDATA%\PrintToMarkdown\spool\incoming.pdf</code>).</li>
+  <li>Adds a Windows Explorer shortcut at <strong>Send to → Print to Markdown</strong> for direct right-click conversion without reprinting.</li>
+</ul>
+
+<h2>3. Level 1 — Virtual Printer &amp; Send To</h2>
+<div class="steps">
+  <div class="step-box">
+    <div class="step-num">Step 1</div>
+    <strong>Print</strong><br>
+    In any Windows app, press <code>Ctrl+P</code> and select <strong>Print to Markdown</strong>. No "Save Print Output As PDF" popup appears.
+  </div>
+  <div class="step-box">
+    <div class="step-num">Step 2</div>
+    <strong>Auto-Detect</strong><br>
+    The tray watcher claims <code>incoming.pdf</code>, renames it to a unique job file, wakes the dock, and detects the source file's folder and original name.
+  </div>
+  <div class="step-box">
+    <div class="step-num">Step 3</div>
+    <strong>Save .md</strong><br>
+    Confirm or edit the filename and output folder in the modal, optionally tick <strong>Remember this custom folder</strong>, and click save.
+  </div>
+</div>
+
+<p><strong>Direct Conversion via Send To:</strong> In File Explorer, right-click one or more supported files and select <strong>Send to → Print to Markdown</strong>. This bypasses the print spooler entirely, preserving full text fidelity for Office documents, emails, and images.</p>
+
+<div class="callout warn">
+  <strong>Note on Printing vs. Drag-and-Drop:</strong> Printing through any Windows PDF driver flattens text layout via the application's print pipeline. For Word, Excel, PowerPoint, EML, or existing PDFs, drag-and-drop or <strong>Send to → Print to Markdown</strong> usually gives the cleanest headings, tables, and selectable text.
+</div>
+
+<h2>4. Level 2 — Chromium Browser Extensions</h2>
+<p>For saving web pages directly to Markdown in <strong>Edge, Chrome, Brave, or Vivaldi</strong>, Print to Markdown recommends two established Manifest V3 extensions (also linked directly from the tray menu):</p>
+<table>
+  <thead>
+    <tr>
+      <th>Extension</th>
+      <th>Repository</th>
+      <th>Best For</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Obsidian Web Clipper</strong></td>
+      <td><code>github.com/obsidianmd/obsidian-clipper</code></td>
+      <td>Clean article and documentation clipping with downloadable <code>.md</code> export and front matter templates.</td>
+    </tr>
+    <tr>
+      <td><strong>Markdown Printer</strong></td>
+      <td><code>github.com/levz0r/markdown-printer</code></td>
+      <td>Direct page-to-Markdown export straight into your browser's <strong>Downloads</strong> folder.</td>
+    </tr>
+  </tbody>
+</table>
+<p>Both links open in your default browser only when you explicitly click them from the tray menu.</p>
+
+<h2>5. Level 3 — Tray App &amp; Floating Dock</h2>
+<p>When started without command-line arguments, <strong>Print to Markdown</strong> sleeps quietly in the Windows notification area (system tray) with no terminal window behind it.</p>
+
+<h3>Opening &amp; Using the Floating Dock</h3>
+<ul>
+  <li><strong>Double-click</strong> the teal <code>.md</code> tray icon — or right-click and choose <strong>Open Floating Dock</strong> — to show the always-on-top, movable drag-and-drop dock.</li>
+  <li><strong>Drag and drop</strong> one or more <code>.pdf</code>, <code>.docx</code>, <code>.xlsx</code>, <code>.xlsm</code>, <code>.pptx</code>, <code>.eml</code>, or image files directly onto the dock (or click <strong>Browse files…</strong>).</li>
+  <li>For each file, the <strong>Choose Output Folder</strong> prompt lets you edit the <code>File name</code> (without extension), change the destination folder, and toggle <strong>Remember this custom folder</strong>.</li>
+  <li>Status messages and any conversion errors appear live inside the dock's <strong>Status &amp; Errors</strong> panel.</li>
+</ul>
+
+<h3>Tray Right-Click Menu Reference</h3>
+<table>
+  <thead>
+    <tr><th>Menu Item</th><th>Action</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Open Floating Dock</strong></td><td>Shows and focuses the always-on-top drag-and-drop window.</td></tr>
+    <tr><td><strong>Open Output Folder</strong></td><td>Opens the currently configured or default output directory in Explorer.</td></tr>
+    <tr><td><strong>Remembered Folder Settings</strong></td><td>Selects or clears your remembered custom destination folder.</td></tr>
+    <tr><td><strong>Pause / Resume Watcher</strong></td><td>Temporarily pauses or resumes monitoring the Level 1 spool folder.</td></tr>
+    <tr><td><strong>Install Print to MD Printer</strong></td><td>Launches the elevated installer script to set up the virtual printer queue.</td></tr>
+    <tr><td><strong>Browser Extensions (Level 2)</strong></td><td>Quick links to Obsidian Web Clipper and Markdown Printer on GitHub.</td></tr>
+    <tr><td><strong>Open Logs Folder</strong></td><td>Opens <code>%LOCALAPPDATA%\PrintToMarkdown\logs\</code> in Explorer.</td></tr>
+    <tr><td><strong>Exit</strong></td><td>Clears the single-instance lock file and closes the application immediately.</td></tr>
+  </tbody>
+</table>
+
+<h3>Single-Instance Protection</h3>
+<p>On launch, Print to Markdown checks <code>%LOCALAPPDATA%\PrintToMarkdown\instance.json</code>. If another copy is already running:</p>
+<ul>
+  <li>If the new copy is a <strong>newer version</strong> and the running instance is idle, it prompts to close the older instance and start the newer one.</li>
+  <li>If the same or another instance is running, it prompts whether to close the existing instance before proceeding.</li>
+</ul>
+
+<h2>6. Password-Protected PDFs &amp; Batch Queue</h2>
+<p>Encrypted PDFs (including AES-256) are decrypted strictly in memory using <code>lopdf</code>. Passwords are zeroised after use and are never written to disk or logs.</p>
+<ol>
+  <li>Drop one or multiple password-protected PDFs onto the floating dock.</li>
+  <li>All save prompts and password prompts are stored in a <strong>FIFO queue</strong> — when more than one item is waiting, the dialog title shows its position (for example, <strong><code>Password-Protected PDF (1 of 3)</code></strong>).</li>
+  <li>Enter the password (optionally tick <strong>Show password</strong> to double-check typing) and press <strong>Unlock &amp; Convert</strong>.</li>
+  <li>If a password is incorrect, that file moves back to the front of the queue so you can retry immediately without losing the remaining PDFs.</li>
+  <li>Click <strong>Cancel</strong> to skip that file and continue straight to the next queued PDF.</li>
+</ol>
+
+<h2>7. Command-Line Usage (CLI)</h2>
+<p>You can script or automate conversions directly from PowerShell or Command Prompt:</p>
+<pre><code># Launch the Level 3 system tray app and floating dock (default)
+.\print-to-markdown.exe
+.\print-to-markdown.exe tray
+
+# Convert a single document to Markdown
+.\print-to-markdown.exe convert "C:\Docs\report.pdf" "C:\Docs\report.md"
+
+# Convert without YAML front matter
+.\print-to-markdown.exe convert "C:\Docs\notes.docx" --no-front-matter
+
+# Run the Level 1 spool watcher in the foreground
+.\print-to-markdown.exe watch "$env:LOCALAPPDATA\PrintToMarkdown\spool" "$env:USERPROFILE\Documents"</code></pre>
+<p><em>Tip:</em> Because the release executable uses the Windows GUI subsystem (to avoid showing a terminal window behind the tray app), redirect output or check exit codes and daily logs when scripting.</p>
+
+<h2>8. Security, Privacy &amp; Local Logs</h2>
+<table>
+  <thead>
+    <tr><th>Safeguard</th><th>Details</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Memory &amp; Code Safety</td><td><code>#![forbid(unsafe_code)]</code> on <code>src/lib.rs</code>; <code>panic = "abort"</code> and <code>overflow-checks = true</code> in release builds.</td></tr>
+    <tr><td>Resource Limits</td><td>Maximum <strong>50 MiB</strong> input file, <strong>500</strong> pages/slides/sheets, and <strong>20 MiB</strong> Markdown output; zip-bomb guards on Office archives.</td></tr>
+    <tr><td>Path &amp; Filename Hygiene</td><td>Rejects symlinks and NTFS reparse points; sanitises Windows reserved names (<code>CON</code>, <code>PRN</code>, <code>AUX</code>, <code>NUL</code>, <code>COM1–9</code>, <code>LPT1–9</code>).</td></tr>
+    <tr><td>Atomic Writes</td><td>Writes output to a temporary sibling file first, then moves it into place to prevent half-written <code>.md</code> files.</td></tr>
+    <tr><td>Zero Network Activity</td><td>No network sockets, no listening TCP/HTTP ports, no telemetry, and no cloud uploads.</td></tr>
+    <tr><td>Local Logs &amp; Retention</td><td>Stored in <code>%LOCALAPPDATA%\PrintToMarkdown\logs\</code> (timestamps, severity, stage, page count, elapsed ms, errors). Document text and passwords are never logged. Logs older than <strong>2 days</strong> are automatically pruned.</td></tr>
+  </tbody>
+</table>
+
+<h2>9. Troubleshooting &amp; Uninstallation</h2>
+<table>
+  <thead>
+    <tr><th>Symptom</th><th>Resolution</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Printer still asks to "Save Print Output As PDF"</td>
+      <td>Re-run <code>.\scripts\Install-PrintToMarkdown.ps1</code> as Administrator (or use <strong>Install Print to MD Printer</strong> from the tray menu) to bind the queue to the silent local file port.</td>
+    </tr>
+    <tr>
+      <td>"Decrypted PDF contains no readable pages" or blank output</td>
+      <td>The PDF may be scanned/image-only. Print to Markdown warns you when no selectable text is present; convert page images via the dock to run Windows OCR.</td>
+    </tr>
+    <tr>
+      <td>Conversion fails on a large or corrupt file</td>
+      <td>Check that the file is under <code>50 MiB</code> and <code>500</code> pages. Spool failures are quarantined in <code>%LOCALAPPDATA%\PrintToMarkdown\spool\failed\</code>.</td>
+    </tr>
+    <tr>
+      <td>Tray icon is hidden</td>
+      <td>Click the upward chevron (<code>^</code>) next to the Windows clock to view hidden notification icons, then drag the teal <code>.md</code> icon onto the taskbar.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Uninstalling</h3>
+<p>Uninstall via Windows <strong>Settings → Apps → Installed apps → Print to Markdown</strong>, or run PowerShell <strong>as Administrator</strong>:</p>
+<pre><code>.\scripts\Uninstall-PrintToMarkdown.ps1
+
+# Also remove local config, spool files, and logs:
+.\scripts\Uninstall-PrintToMarkdown.ps1 -RemoveData</code></pre>
+
+<h2>10. Code Signing &amp; Support</h2>
+<ul>
+  <li><strong>No packers:</strong> Distributed as a standard native Rust binary inside an Inno Setup installer (no <code>--onefile</code> self-extracting packers or UPX compression).</li>
+  <li><strong>Signing standard:</strong> Signed builds use RSA (<code>&lt;= 4096-bit</code>) certificates with SHA-256 and RFC 3161 timestamping over <code>http://timestamp.digicert.com</code>.</li>
+  <li><strong>Source &amp; Releases:</strong> <code>https://github.com/jacosmitza/print-to-markdown</code> (MIT Licence)</li>
+  <li><strong>Commercial Use &amp; Support:</strong> Print to Markdown is free under the MIT Licence. If you use it commercially or in a business environment, please consider supporting ongoing development via our <a href="https://ko-fi.com/mrdiealotza" style="color:#0e7490;font-weight:600;">Donate</a> page (<code>https://ko-fi.com/mrdiealotza</code>).</li>
+</ul>
+
+<div class="footer-note">
+  <strong>Privacy Notice:</strong> All document conversion, OCR, spool watching, and logging occur strictly on your local Windows computer. No files, text, or passwords leave your device.
+</div>
+
+</body>
+</html>
