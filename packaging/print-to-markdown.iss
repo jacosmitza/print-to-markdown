@@ -6,7 +6,7 @@
 ;          via http://timestamp.digicert.com (avoid https:// trap on Win 11 24H2 SDK 10.0.26100.0).
 
 #define MyAppName "Print to Markdown"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.1"
 #define MyAppPublisher "Jaco Smit"
 #define MyAppExeName "print-to-markdown.exe"
 
