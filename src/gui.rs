@@ -161,8 +161,8 @@ pub fn run_tray_dock() -> Result<(), eframe::Error> {
                     text: "Ready — drop PDF, Word, Excel, PowerPoint, EML, or images (OCR) here."
                         .to_string(),
                 }]),
-                pending_password: None,
-                pending_save: None,
+                pending_passwords: VecDeque::new(),
+                pending_saves: VecDeque::new(),
             }))
         }),
     )
@@ -467,8 +467,8 @@ struct PrintToMdApp {
     dock_visible: bool,
     busy_count: usize,
     statuses: VecDeque<StatusEntry>,
-    pending_password: Option<PendingPassword>,
-    pending_save: Option<PendingSavePrompt>,
+    pending_passwords: VecDeque<PendingPassword>,
+    pending_saves: VecDeque<PendingSavePrompt>,
 }
 
 impl PrintToMdApp {
@@ -501,7 +501,7 @@ impl PrintToMdApp {
                 .unwrap_or("document")
                 .to_string()
         });
-        self.pending_save = Some(PendingSavePrompt {
+        self.pending_saves.push_back(PendingSavePrompt {
             source_path,
             output_stem,
             is_spool,
@@ -762,7 +762,7 @@ impl PrintToMdApp {
                             let out_dir = res.output_dir.unwrap_or_else(|| {
                                 self.config.resolve_output_dir(None).suggested_dir
                             });
-                            self.pending_password = Some(PendingPassword {
+                            self.pending_passwords.push_back(PendingPassword {
                                 source_path: res.source_path,
                                 output_dir: out_dir,
                                 output_stem: res.output_stem,
@@ -778,7 +778,7 @@ impl PrintToMdApp {
                             let out_dir = res.output_dir.unwrap_or_else(|| {
                                 self.config.resolve_output_dir(None).suggested_dir
                             });
-                            self.pending_password = Some(PendingPassword {
+                            self.pending_passwords.push_front(PendingPassword {
                                 source_path: res.source_path,
                                 output_dir: out_dir,
                                 output_stem: res.output_stem,
@@ -841,11 +841,18 @@ impl eframe::App for PrintToMdApp {
             self.queue_save_prompt(ctx, path, false);
         }
 
-        // Save Folder Prompt modal (Level 1 + Level 3 with editable filename + "Remember custom folder").
+        // Save Folder Prompt modal (Level 1 + Level 3 with queue support, editable filename, and "Remember custom folder").
         let mut save_action: Option<(PathBuf, PathBuf, String, bool, bool)> = None;
         let mut cancel_save = false;
-        if let Some(ref mut prompt) = self.pending_save {
-            egui::Window::new("Choose Output Folder")
+        let save_queue_len = self.pending_saves.len();
+        if let Some(prompt) = self.pending_saves.front_mut() {
+            let save_title = if save_queue_len > 1 {
+                format!("Choose Output Folder (1 of {save_queue_len})")
+            } else {
+                "Choose Output Folder".to_string()
+            };
+            egui::Window::new(save_title)
+                .id(egui::Id::new("choose_output_folder_modal"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -890,7 +897,7 @@ impl eframe::App for PrintToMdApp {
         }
 
         if let Some((src, out_dir, out_stem, is_spool, remember)) = save_action {
-            self.pending_save = None;
+            let _ = self.pending_saves.pop_front();
             if remember {
                 self.config.remembered_output_dir = Some(out_dir.clone());
                 self.config.prefer_remembered_folder = true;
@@ -898,7 +905,7 @@ impl eframe::App for PrintToMdApp {
             }
             self.spawn_conversion(src, out_dir, out_stem, is_spool, None);
         } else if cancel_save {
-            if let Some(cancelled) = self.pending_save.take() {
+            if let Some(cancelled) = self.pending_saves.pop_front() {
                 if cancelled.is_spool {
                     let _ =
                         quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
@@ -907,11 +914,18 @@ impl eframe::App for PrintToMdApp {
             }
         }
 
-        // Encrypted PDF Password Prompt modal.
+        // Encrypted PDF Password Prompt modal (queued so multiple password PDFs all prompt sequentially).
         let mut pw_submit: Option<(PathBuf, PathBuf, String, bool, Zeroizing<String>)> = None;
         let mut pw_cancel = false;
-        if let Some(ref mut pw) = self.pending_password {
-            egui::Window::new("Password-Protected PDF")
+        let pw_queue_len = self.pending_passwords.len();
+        if let Some(pw) = self.pending_passwords.front_mut() {
+            let pw_title = if pw_queue_len > 1 {
+                format!("Password-Protected PDF (1 of {pw_queue_len})")
+            } else {
+                "Password-Protected PDF".to_string()
+            };
+            egui::Window::new(pw_title)
+                .id(egui::Id::new("pdf_password_modal"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -952,10 +966,10 @@ impl eframe::App for PrintToMdApp {
         }
 
         if let Some((src, out_dir, out_stem, is_spool, password)) = pw_submit {
-            self.pending_password = None;
+            let _ = self.pending_passwords.pop_front();
             self.spawn_conversion(src, out_dir, out_stem, is_spool, Some(password));
         } else if pw_cancel {
-            if let Some(cancelled) = self.pending_password.take() {
+            if let Some(cancelled) = self.pending_passwords.pop_front() {
                 if cancelled.is_spool {
                     let _ =
                         quarantine_failed(&cancelled.source_path, &self.spool_dir.join("failed"));
@@ -982,6 +996,13 @@ impl eframe::App for PrintToMdApp {
                     };
                     ui.label(RichText::new(watcher_badge).small());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Exit").clicked() {
+                            log_event(LogLevel::Info, "dock", "Exiting via dock Exit button");
+                            if let Some(lock_path) = instance_lock_path() {
+                                clear_own_instance_record(&lock_path);
+                            }
+                            std::process::exit(0);
+                        }
                         if ui.small_button("Hide").clicked() {
                             self.set_dock_visible(ctx, false);
                         }
@@ -1056,7 +1077,7 @@ impl eframe::App for PrintToMdApp {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.hyperlink_to(
-                        RichText::new("Ko-fi").size(10.0),
+                        RichText::new("Donate").size(10.0),
                         "https://ko-fi.com/mrdiealotza",
                     );
                 });
